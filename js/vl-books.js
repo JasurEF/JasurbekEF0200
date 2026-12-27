@@ -110,6 +110,8 @@ export function books(files, S, U, L, add) {
 
 const SKIP = /^(ГОСТ|ТУ|М\d|Ø|Сталь)/i;
 /** Spetsifikatsiyani qayta hisoblash: varaqdagi tarkib × shu varaqning loyihadagi soni. */
+/** Fundament komplektida keladi, spetsifikatsiyada alohida yozilmaydi. */
+const KIT = /оголов|анкерн\S* болт/i;
 export const RES = 3; // zaxira, %
 export function recount(files, res = RES) {
   const sp = files.find(b => b.book === 'ЭВЛ.С' && b.spec.length) || files.find(b => /\.С$/.test(b.book) && b.spec.length); if (!sp) return null;
@@ -128,8 +130,9 @@ export function recount(files, res = RES) {
   }
   if (!need.size) return null;
   const like = (m, k) => m === k || (Math.min(m.length, k.length) > 4 && Math.abs(m.length - k.length) < 2 && (m.startsWith(k) || k.startsWith(m)));
+  const base = sp.spec.some(s => (s.marks || []).some(m => /^Ф\d/.test(m))); // fundamentning o'zi spetsifikatsiyada bormi
   // yaxlitlash har xil bo'lishi mumkin, shuning uchun 1 donagacha farq ortiqcha hisoblanmaydi
-  const want = e => Math.ceil(e.need * (1 + res / 100) - 1e-9), rows = [...need.values()].map(e => { const r = sp.spec.filter(s => /^(шт)?$/.test(s.unit) && (s.marks || []).some(m => like(m, e.key))); r.forEach(q => used.add(q)); const have = r.length ? r.reduce((a, q) => a + q.qty, 0) : null; return { ...e, have, st: have == null ? 'none' : have < e.need ? 'less' : have > want(e) + 1 ? 'more' : 'ok', want: want(e) }; });
+  const want = e => Math.ceil(e.need * (1 + res / 100) - 1e-9), rows = [...need.values()].map(e => { const r = sp.spec.filter(s => /^(шт)?$/.test(s.unit) && (s.marks || []).some(m => like(m, e.key))); r.forEach(q => used.add(q)); const have = r.length ? r.reduce((a, q) => a + q.qty, 0) : null; return { ...e, have, st: have == null ? (KIT.test(e.name) && base ? 'kit' : 'none') : have < e.need ? 'less' : have > want(e) + 1 ? 'more' : 'ok', want: want(e) }; });
   const items = new Set(files.flatMap(b => (b.x?.items || []).map(i => markKey(i.mark))));
   return { book: sp.book, rows, rest: sp.spec.filter(s => s.unit === 'шт' && s.what !== 'sup' && !used.has(s) && !(s.marks || []).some(m => items.has(m))).map(s => s.key) };
 }
@@ -231,7 +234,7 @@ export function details(files, S, add, res) {
     if (x.reg) done.push(`${x.reg.list.length} ta kesishma piketi`);
     if (x.asm?.length) done.push(`${x.asm.length} ta varaq tarkibi (${x.asm.reduce((a, s) => a + s.items.length, 0)} qator)`);
     if (ft.length) done.push(`${ft.length} ta ankerli tayanch varag'i: raqam, shifr, burilish burchagi, massa`);
-    if (R?.book === b.book) done.push(`${R.rows.length} ta element miqdori qayta hisoblandi, ${R.rows.filter(r => r.st === 'ok').length} tasi mos${R.rest.length ? `. Qayta hisoblab bo'lmagani: ${[...new Set(R.rest)].join(', ')}` : ''}`);
+    if (R?.book === b.book) done.push(`${R.rows.length} ta element miqdori qayta hisoblandi, ${R.rows.filter(r => r.st === 'ok').length} tasi mos${R.rows.some(r => r.st === 'kit') ? `, fundament komplektida keladi: ${R.rows.filter(r => r.st === 'kit').map(r => r.mark).join(', ')}` : ''}${R.rest.length ? `. Qayta hisoblab bo'lmagani: ${[...new Set(R.rest)].join(', ')}` : ''}`);
     if (done.length) add('ok', '', `${b.book}: nima tekshirildi`, done.join('; ') + '.');
   }
 }

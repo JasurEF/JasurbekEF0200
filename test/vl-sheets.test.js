@@ -59,3 +59,9 @@ test('girlyanda soni × tarkib spetsifikatsiya bilan solishtiriladi', () => {
   assert.deepEqual([st(12), st(14), st(15)], ['ok', 'ok', 'more']); assert.equal(recount(go(15).files, 20).rows[1].st, 'ok');
   assert.ok(!err(go(12)).includes(y)); assert.ok(err(go(12, 5)).includes(y));
 });
+test('ogolovok va ankerli boltlar fundament komplektida', () => {
+  const f = (marks, qty) => ({ what: 'item', unit: 'шт', key: marks[0], marks, qty }), of = { book: 'ОФ', spec: [], x: { portals: 0, items: [], use: [{ sheet: 3, qty: 2, group: '1' }], asm: [{ sheet: 3, items: [{ mark: 'Ф5-Ам', name: 'Ф5-Ам', qty: 4 }, { mark: 'Д-35', name: 'Оголовок Д-35', qty: 4 }, { mark: 'Д-35-1', name: 'Анкерные болты Д-35-1', qty: 4 }] }] } };
+  const st = spec => recount([of, { book: 'ЭВЛ.С', spec, x: {} }]).rows.map(r => r.st);
+  assert.deepEqual(st([f(['Ф5-АМ'], 8)]), ['ok', 'kit', 'kit']);
+  assert.deepEqual(st([f(['КР-5'], 8)]), ['none', 'none', 'none']);
+});
