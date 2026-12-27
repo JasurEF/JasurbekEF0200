@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>PUE tekshiruvchi</title>
+<meta name="claude:search" content="Elektr loyihasini PUE (ПУЭ) talablari bo'yicha tekshiruvchi dastur. PDF, DWG yoki DXF chizma yuklanadi, kabel va avtomatlar jadvalga ajratiladi, xatolar band raqami bilan ko'rsatiladi. Ko'k sarlavhali ish sahifasi: topilmalar ro'yxati va tahrirlanadigan liniyalar jadvali. Electrical design checker, проверка электропроекта.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="in">
+    <div>
+      <h1>PUE tekshiruvchi</h1>
+      <p>Elektr loyihasini yuklang. Dastur kabel va avtomatlarni topadi, PUE bandlari bo'yicha solishtiradi. Fayllar kompyuteringizdan chiqmaydi.</p>
+    </div>
+    <label id="drop" for="file">
+      <input id="file" type="file" accept=".pdf,.dwg,.dxf" multiple>
+      <b>Fayl tanlash</b><span>yoki shu yerga tashlang: PDF, DWG, DXF</span>
+    </label>
+  </div>
+</header>
+<div class="pe" aria-hidden="true"></div>
+<main class="in">
+  <div id="files" role="status" aria-live="polite"></div>
+  <section id="sum"></section>
+  <section>
+    <div class="bar">
+      <h2>Topilmalar</h2>
+      <div class="acts" id="filter"></div>
+      <div class="acts"><button id="copy">Hisobotni nusxalash</button><button id="save" hidden>Hisobotni saqlash</button></div>
+    </div>
+    <ol id="list"></ol>
+  </section>
+  <section>
+    <div class="bar">
+      <h2>Liniyalar</h2>
+      <div class="acts"><button id="add">Liniya qo'shish</button><button id="undo" disabled>Qaytarish</button><button id="clear">Tozalash</button></div>
+    </div>
+    <p class="note">Dastur chizmadagi yozuvlarni joylashuviga qarab bog'laydi, shuning uchun adashishi mumkin. Jadvalni chizma bilan solishtiring va xato katakni tuzating, natija darhol yangilanadi.</p>
+    <form id="opt">
+      <label>PUE tahriri <select id="o-ed"><option value="uz">O'zbekiston (2006)</option><option value="7">7-nashr (Rossiya)</option></select></label>
+      <label><input type="checkbox" id="o-res"> Turar joy yoki jamoat binosi (7.1-bob)</label>
+      <label>Kuchlanish yo'qotilishi chegarasi, % <input id="o-du" type="number" min="0.5" max="20" step="0.5"></label>
+      <label>Shitdagi faza-nol qarshiligi, Om <input id="o-zs" type="number" min="0" step="0.01" placeholder="noma'lum"></label>
+    </form>
+    <div class="scroll"><table id="rows"><thead></thead><tbody></tbody></table></div>
+  </section>
+  <section>
+    <h2>Tushuntirish matnida bo'lishi kerak</h2>
+    <p class="note" id="docnote"></p>
+    <ul id="docs"></ul>
+  </section>
+  <section class="lim">
+    <h2>Dastur nimani tekshirmaydi</h2>
+    <p>Chizmaning grafik qismi (masofalar, rozetka balandligi, trassa kesishmalari), selektivlik, avtomatning uzish qobiliyati, harorat va guruhlab yotqizish koeffitsiyentlari hamda yashinqaytargich qo'lda tekshiriladi. Skaner qilingan yoki yozuvlari chiziqqa aylangan PDF'dan matn olinmaydi.</p>
+    <p>O'zbekiston tahriri bandlari lex.uz'dagi matn bilan solishtirilgan: <a href="https://lex.uz/acts/1845842">I bo'lim</a>, <a href="https://lex.uz/acts/1842337">III bo'lim</a>, <a href="https://lex.uz/acts/1815185">VI bo'lim</a>, <a href="https://lex.uz/acts/1815661">VII bo'lim</a>. 7-nashrning 1.7 va 7.1-boblari rasmiy matn bilan solishtirilmagan. Tahrir hozir ham amaldaligini va keyingi o'zgarishlarni ekspertizadan oldin tekshiring.</p>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
