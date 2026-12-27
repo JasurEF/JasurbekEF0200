@@ -236,3 +236,17 @@ export function index(cells) {
   const F = flat(cells), h = F.find(c => /^Ведомость рабочих чертежей/i.test(c.t)), l = h && near(F.filter(c => /^Лист$/.test(c.t) && c.y < h.y), c => h.y - c.y + Math.abs(h.x - c.x) / 9); if (!l) return [];
   return F.filter(c => Math.abs(c.x - l.x) < 2 * l.h && c.y < l.y && /^\d+$/.test(c.t)).flatMap(c => { const t = near(F.filter(o => o.x > c.x + l.h && o.x < c.x + 45 * l.h && Math.abs(o.y - c.y) < 1.3 * l.h && /[А-Я]{4}/i.test(o.t)), o => Math.abs(o.y - c.y)); return t ? [{ n: +c.t, t: t.t }] : []; });
 }
+
+/** Podveska nomini solishtirish kaliti: "Натяжная* изолирующая одноцепная подвеска провода АС 240/32" -> "натяжная*изолирующаяодноцепная". */
+export const hangKey = t => t.toLowerCase().replace(/ё/g, 'е').split(/подвеск/)[0].replace(/[^а-я*]/g, '');
+/** Vedomost ostidagi yakun: "4 | Натяжная ... подвеска ... | 32". */
+export function totals(cells) {
+  const F = flat(cells);
+  return F.filter(c => /подвеска/i.test(c.t) && !/^Ведомость/i.test(c.t)).flatMap(c => { const q = near(F.filter(o => o.x > c.x + 5 * c.h && Math.abs(o.y - c.y) < .6 * c.h && /^\d+$/.test(o.t)), o => o.x - c.x); return q && F.some(o => o.x < c.x && Math.abs(o.y - c.y) < .6 * c.h && /^\d{1,2}$/.test(o.t)) ? [{ name: c.t, qty: +q.t }] : []; });
+}
+/** Girlyanda varag'ining sarlavhasi. */
+export const hangTitle = cells => flat(cells).filter(c => /подвеска/i.test(c.t) && /натяжн|поддерж/i.test(c.t)).sort((a, b) => b.y - a.y)[0]?.t || '';
+/** ОФ: "Количество опор" jamlamasidagi "Всего". */
+export function supTotal(cells) {
+  const F = flat(cells), h = F.find(c => /^Всего$/i.test(c.t)), q = h && near(F.filter(o => o.x > h.x && Math.abs(o.y - h.y) < .6 * h.h && /^\d+$/.test(o.t)), o => o.x - h.x); return q ? +q.t : null;
+}

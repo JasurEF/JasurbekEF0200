@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readBook } from '../js/vl-extract.js';
 import { check } from '../js/vl-rules.js';
+import { recount } from '../js/vl-books.js';
 
 const H = 12, c = (x, y, t, r = 0) => { const w = t.length * 6; return r ? { t, x: x + H / 2, y: y - w / 2, w, h: H, r } : { t, x: x - w / 2, y: y - H / 2, w, h: H, r: 0 }; };
 const page = (name, items) => ({ name, items });
@@ -45,4 +46,14 @@ test('ОФ varag\'idagi burilish burchagi profilga solishtiriladi', () => {
   const t = "ОФ: tayanch varag'idagi ma'lumot mos emas";
   assert.ok(!err(run([['ЭВР.pdf', [burchak()]], ['ОФ.pdf', [poydevor("лево 20°10'")]]])).includes(t));
   assert.ok(err(run([['ЭВР.pdf', [burchak()]], ['ОФ.pdf', [poydevor("лево 21°10'")]]])).includes(t));
+});
+const osma = (jami, yakun = jami) => page('3-bet', [c(120, 800, 'Номер опоры'), c(224, 815, 'Шифр опоры'), c(224, 783, 'Кол., шт.'), c(323, 806, 'Наименование'), c(323, 792, 'подвески'), c(422, 799, 'чертежа'),
+  c(224, 710, 'У220-3т'), c(120, 700, '1, 4'), c(224, 690, '2'), c(422, 700, 'ЭВЛ л.4'), c(493, 700, '3'), c(553, 700, String(jami)), c(71, 400, '1'), c(300, 400, 'Натяжная изолирующая подвеска провода'), c(560, 400, String(yakun)), c(340, 38, 'Ведомость подвесок провода')]);
+const spetsMat = q => page('1-bet', [c(71, 816, 'Поз.'), c(198, 809, 'Наименование'), c(446, 815, 'Ед.'), c(496, 808, 'Кол-во'), ...[['КГН-16-5', 6], ['ПРР-12-1А', q], ['ПС120Б', 60]].flatMap(([m, n], i) => [c(71, 700 - 40 * i, String(i + 1)), c(200, 700 - 40 * i, 'Деталь линейная'), c(360, 700 - 40 * i, m), c(446, 700 - 40 * i, 'шт'), c(496, 700 - 40 * i, String(n))])]);
+test('girlyanda soni × tarkib spetsifikatsiya bilan solishtiriladi', () => {
+  const go = (q, ...o) => run([['ЭВР.pdf', [profil()]], ['ЭВЛ.pdf', [osma(6, ...o), girlyanda(2)]], ['ЭВЛ.С.pdf', [spetsMat(q)]]]), t = 'ЭВЛ.С: miqdor yetmaydi', y = 'Girlyandalar yakuni vedomostga mos emas';
+  const r = recount(go(12).files).rows.map(r => [r.mark, r.need, r.have, r.st]);
+  assert.deepEqual(r, [['КГН-16-5', 6, 6, 'ok'], ['ПРР-12-1А', 12, 12, 'ok'], ['ПС120Б', 60, 60, 'ok']]);
+  assert.ok(!err(go(12)).includes(t)); assert.ok(err(go(10)).includes(t));
+  assert.ok(!err(go(12)).includes(y)); assert.ok(err(go(12, 5)).includes(y));
 });

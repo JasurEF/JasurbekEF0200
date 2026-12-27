@@ -1,5 +1,5 @@
 // Kitoblar ichidagi va oralaridagi nomuvofiqliklar (varaqlardan o'qilgan ma'lumot bo'yicha).
-import { typeKey, markKey, sameKind } from './vl-sheets.js';
+import { typeKey, markKey, sameKind, hangKey } from './vl-sheets.js';
 import { CROSS, minVL } from './vl-norms.js';
 import { isAnchor } from './vl-extract.js';
 
@@ -100,6 +100,7 @@ export function books(files, S, U, L, add) {
     if (b === sp) continue;
     const bad = [];
     for (const i of of(b).items || []) {
+      if (typeKey(markKey(i.mark)) && S.some(s => typeKey(markKey(s.type)) === typeKey(markKey(i.mark)))) continue; // tayanchlar alohida sanaladi
       const k = markKey(i.mark), r = sp.spec.filter(s => s.what !== 'wire' && (s.marks || []).some(m => m === k || typeKey(m) === typeKey(k) || (m.startsWith(k) && m.length - k.length < 2))); if (!r.length) continue;
       const q = r.reduce((a, s) => a + s.qty, 0); if (i.min ? q < i.qty : q !== i.qty) bad.push(`${i.mark}: ${b.book} da ${i.qty}, ${sp.book} da ${f(q)}`);
     }
@@ -118,15 +119,47 @@ export function recount(files) {
     const by = {};
     for (const a of b.x.asm) {
       const U = b.x.use.filter(u => u.sheet === a.sheet), gs = a.portal ? [['portal', portals]] : U.map((u, i) => [u.group || a.sheet + ':' + i, u.qty]);
-      for (const [g, k] of gs) for (const i of a.items) { if (SKIP.test(i.mark) || !k) continue; const key = markKey(i.mark); by[key] ||= { mark: i.mark, name: i.name, g: {} }; by[key].g[g] = Math.max(by[key].g[g] || 0, i.qty * k); }
+      for (const [g, k] of gs) for (const i of a.items) { if (SKIP.test(i.mark) || !k) continue; const key = markKey(i.mark); by[key] ||= { mark: i.mark, name: i.name, g: {} }; const o = by[key].g[g]; if (!o || o.v < i.qty * k) by[key].g[g] = { v: i.qty * k, sheet: a.sheet, n: k, per: i.qty }; }
     }
-    for (const [key, v] of Object.entries(by)) { const e = need.get(key) || { key, mark: v.mark, name: v.name, by: {}, need: 0 }, q = Object.values(v.g).reduce((a, c) => a + c, 0); e.by[b.book] = q; e.need += q; e.name ||= v.name; need.set(key, e); }
+    for (const [key, v] of Object.entries(by)) { const e = need.get(key) || { key, mark: v.mark, name: v.name, by: {}, need: 0, src: [] }, q = Object.values(v.g).reduce((a, c) => a + c.v, 0);
+      for (const c of Object.values(v.g)) { const z = e.src.find(o => o.book === b.book && o.sheet === c.sheet && o.per === c.per); if (z) z.n += c.n; else e.src.push({ book: b.book, sheet: c.sheet, n: c.n, per: c.per }); }
+      e.by[b.book] = q; e.need += q; e.name ||= v.name; need.set(key, e); }
   }
   if (!need.size) return null;
   const like = (m, k) => m === k || (Math.min(m.length, k.length) > 4 && Math.abs(m.length - k.length) < 2 && (m.startsWith(k) || k.startsWith(m)));
   const rows = [...need.values()].map(e => { const r = sp.spec.filter(s => /^(шт)?$/.test(s.unit) && (s.marks || []).some(m => like(m, e.key))); r.forEach(q => used.add(q)); const have = r.length ? r.reduce((a, q) => a + q.qty, 0) : null; return { ...e, have, st: have == null ? 'none' : have < e.need ? 'less' : have > 1.15 * e.need && have - e.need > 3 ? 'more' : 'ok' }; });
   const items = new Set(files.flatMap(b => (b.x?.items || []).map(i => markKey(i.mark))));
   return { book: sp.book, rows, rest: sp.spec.filter(s => s.unit === 'шт' && s.what !== 'sup' && !used.has(s) && !(s.marks || []).some(m => items.has(m))).map(s => s.key) };
+}
+
+/** Girlyandalar: har varaq bo'yicha vedomostdagi soni va vedomost ostidagi yakun. */
+export function hangers(files) {
+  return files.flatMap(b => {
+    const x = b.x; if (!x?.use?.length || !x.groups.some(g => g.mount)) return [];
+    const m = new Map(); for (const u of x.use) m.set(u.sheet, (m.get(u.sheet) || 0) + u.qty);
+    const rows = [...m].sort((a, c) => a[0] - c[0]).map(([sheet, n]) => { const a = x.asm.find(a => a.sheet === sheet); return { book: b.book, sheet, n, name: a?.title || '', miss: !a }; });
+    const left = [...(x.tot || [])]; // bir xil nomli podveskalarda soni teng bo'lgani olinadi
+    const take = (r, ok) => { const i = left.findIndex(t => ok(t, r)); if (i >= 0) r.tot = left.splice(i, 1)[0].qty; };
+    const same = (t, r) => r.name && hangKey(t.name) === hangKey(r.name);
+    for (const r of rows) take(r, (t, r) => same(t, r) && t.qty === r.n);
+    for (const r of rows) if (r.tot == null) take(r, (t, r) => t.qty === r.n);
+    for (const r of rows) if (r.tot == null) take(r, same);
+    const un = rows.filter(r => r.tot == null); if (un.length === left.length) un.forEach((r, i) => { r.tot = left[i].qty; }); // nomi o'qilmasa, tartib bo'yicha
+    return rows.map(r => ({ ...r, st: r.tot == null || r.miss ? 'info' : r.tot === r.n ? 'ok' : 'error' }));
+  });
+}
+/** Tayanchlar: ОФ vedomostidagi ro'yxat, uning yakuni, ЭВР profili va spetsifikatsiya. */
+export function supports(files, S) {
+  const of = files.find(b => b.x?.groups?.some(g => !g.mount && g.rows.some(r => r.sheets?.length))); if (!of) return null;
+  const sp = files.find(b => b.book === 'ЭВЛ.С' && b.spec.length) || files.find(b => /\.С$/.test(b.book) && b.spec.length), m = new Map(), K = t => typeKey(markKey(t));
+  for (const r of of.x.groups.flatMap(g => g.mount || g.earth ? [] : g.rows)) { if (!r.type) continue; const k = K(r.type), e = m.get(k) || { type: r.type, nums: [], n: 0 }; e.nums.push(...r.text.split(/,\s*/)); e.n += r.nums.length; m.set(k, e); }
+  if (sp) for (const s of sp.spec) if (s.what === 'sup' || /^СК\d+-ОКГТ/.test(s.key || '')) { const k = K(s.key); if (!m.has(k)) m.set(k, { type: s.key, nums: [], n: 0 }); }
+  const sum = (l, k, q) => { const r = l.filter(k); return r.length ? r.reduce((a, c) => a + q(c), 0) : null; };
+  const rows = [...m].map(([k, e]) => {
+    const tot = sum(of.x.items || [], i => K(i.mark) === k, i => i.qty), have = sp ? sum(sp.spec.filter(s => /^(шт)?$/.test(s.unit)), s => K(s.key || '') === k, s => s.qty) : null, main = isAux(e.nums[0] || '') || !S.length ? null : S.filter(s => K(s.type) === k).length;
+    return { ...e, nums: e.nums.sort((a, b) => parseInt(a) - parseInt(b)).join(', '), tot, have, main, st: (sp && have !== e.n) || (main != null && main !== e.n) || (tot != null && tot !== e.n) ? 'error' : 'ok' };
+  });
+  return { book: of.book, spec: sp?.book, rows, total: of.x.supTot };
 }
 
 export function details(files, S, add) {
@@ -136,6 +169,20 @@ export function details(files, S, add) {
     if (g('less').length) add('error', '', `${R.book}: miqdor yetmaydi`, g('less').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)}), ${f(r.have)} ta yozilgan`).join('; ') + '.');
     if (g('none').length) add('error', '', `${R.book}: element spetsifikatsiyada yo'q`, g('none').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)})`).join('; ') + '.');
     if (g('more').length) add('warn', '', `${R.book}: miqdor ortiqcha`, g('more').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)}), ${f(r.have)} ta yozilgan`).join('; ') + '.');
+  }
+  const G = hangers(files), Q = supports(files, S), hb = G.filter(r => r.st === 'error'), hm = G.filter(r => r.miss);
+  if (hb.length) add('error', '', 'Girlyandalar yakuni vedomostga mos emas', hb.map(r => `${r.book} л.${r.sheet}${r.name ? ` (${r.name})` : ''}: qatorlar bo'yicha ${r.n} ta, yakunda ${r.tot} ta`).join('; ') + '.');
+  if (hm.length) add('warn', '', "Girlyanda varag'i o'qilmadi", hm.map(r => `${r.book} л.${r.sheet}: ${r.n} ta girlyanda, varaq tarkibi topilmadi`).join('; ') + ". Materiallar hisobiga kirmagan.");
+  if (Q) {
+    const bad = Q.rows.filter(r => r.st === 'error'), t = Q.rows.reduce((a, r) => a + (r.tot || 0), 0), no = Q.rows.filter(r => r.n && r.tot == null), any = Q.rows.some(r => r.tot != null);
+    if (bad.length) add('error', '', 'Tayanchlar soni mos emas', bad.map(r => `${r.type}: ${Q.book} ro'yxatida ${r.n} ta${r.tot != null ? `, ${Q.book} yakunida ${r.tot} ta` : ''}${r.main != null ? `, ЭВР da ${r.main} ta` : ''}${Q.spec ? `, ${Q.spec} da ${r.have == null ? "yo'q" : r.have + ' ta'}` : ''}`).join('; ') + '.');
+    if (any && Q.total != null && Q.total !== t) add('error', '', `${Q.book}: tayanchlar yakuni xato`, `Turlar yig'indisi ${t} ta, «Всего» da ${Q.total} ta.`);
+    if (any && no.length) add('info', '', `${Q.book}: tayanch yakuniy jadvalda yo'q`, `«Количество опор» jadvaliga kirmagan: ${no.map(r => `${r.type} (${r.nums}), ${r.n} ta`).join('; ')}.`);
+  }
+  for (const b of files) for (const r of (b.x?.groups || []).flatMap(g => g.rows)) {
+    const m = r.found?.match(/^(\S+?)(?:\+(\d)[хx×](\S+))?$/), a = m && r.sheets?.length === 1 && b.x.asm.find(a => a.sheet === r.sheets[0]); if (!a || !/^Ф\d/.test(m[1])) continue;
+    const q = k => a.items.find(i => markKey(i.mark) === markKey(k))?.qty || 0, pl = a.items.find(i => /^ПК-/.test(i.mark));
+    if (!q(m[1]) || (m[3] ? q(m[3]) !== +m[2] : pl)) add('error', '', `${b.book}: fundament turi varaqqa mos emas`, `№${r.text}: vedomostda ${r.found}, ${a.sheet}-varaqda ${a.items.slice(0, 4).map(i => `${i.qty}×${i.mark}`).join(', ')}.`);
   }
   for (const b of files) {
     const nu = (/\.С$/.test(b.book) ? b.spec : []).filter(s => s.unit === '' && s.text); if (nu.length) add('info', '', `${b.book}: o'lchov birligi yozilmagan`, nu.map(s => `${s.text.split(' | ')[0]}: ${f(s.qty)}`).join('; ') + '.');

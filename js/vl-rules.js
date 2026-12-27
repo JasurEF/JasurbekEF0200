@@ -1,7 +1,7 @@
 import { GROUND, CROSS, minVL, minR, MAXSPAN, CORONA } from './vl-norms.js';
 import { BOOKS, wireOf, isAnchor, typeU } from './vl-extract.js';
 import { typeKey } from './vl-sheets.js';
-import { books, details } from './vl-books.js';
+import { books, details, supports } from './vl-books.js';
 
 const f = (v, d = 2) => String(+(+v).toFixed(d)).replace('.', ',');
 const LAB = { U: 'Kuchlanish', wire: 'Provod markasi', okgt: 'OKGT markasi', L: 'Liniya uzunligi', n: 'Tayanchlar soni', circuits: 'Zanjirlar soni' };
@@ -41,7 +41,7 @@ export function check(st) {
   for (const b of files) if (b.spec.length && /\.С$/.test(b.book)) {
     const sum = what => b.spec.filter(x => x.what === what).reduce((a, x) => (a[typeKey(x.key)] = (a[typeKey(x.key)] || 0) + x.qty, a), {});
     const sp = sum('sup');
-    if (S.length) for (const t of new Set([...Object.keys(sp), ...(Object.keys(sp).length ? Object.keys(cnt) : [])])) if ((sp[t] || 0) !== (cnt[t] || 0)) add('error', '', `${b.book}: tayanchlar soni to'g'ri kelmaydi`, `${t}: ЭВР jadvalida ${cnt[t] || 0} ta, spetsifikatsiyada ${sp[t] || 0} ta.`);
+    if (S.length && supports(files, S)?.spec !== b.book) for (const t of new Set([...Object.keys(sp), ...(Object.keys(sp).length ? Object.keys(cnt) : [])])) if ((sp[t] || 0) !== (cnt[t] || 0)) add('error', '', `${b.book}: tayanchlar soni to'g'ri kelmaydi`, `${t}: ЭВР jadvalida ${cnt[t] || 0} ta, spetsifikatsiyada ${sp[t] || 0} ta.`);
     for (const [what, k, name] of [['wire', b.facts.perRoute ? 1 : 3 * o.circuits * (o.split || 1), 'provod'], ['okgt', o.nOkgt || 1, 'OKGT']]) {
       const l = b.spec.filter(x => x.what === what && !x.shunt && /^(км|м|km|m)$/.test(x.unit)); if (!l.length || !o.L) continue;
       const q = l.reduce((a, x) => a + x.qty / (/^(м|m)$/.test(x.unit) ? 1000 : 1), 0), need = k * o.L;

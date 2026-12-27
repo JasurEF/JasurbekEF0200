@@ -1,6 +1,7 @@
 import { readFile } from './read.js';
 import { readBook, BOOKS } from './vl-extract.js';
 import { check, auto, fact, FACTS, spanAt } from './vl-rules.js';
+import { recount, hangers, supports } from './vl-books.js';
 import { GROUND, CROSS } from './vl-norms.js';
 
 const $ = i => document.getElementById(i), KEY = 'vl-v1';
@@ -57,6 +58,20 @@ function drawOpt() {
   const a = auto(st);
   $('opt').innerHTML = OPT.map(([k, l, t]) => `<label>${esc(l)}${Array.isArray(t) ? sel('o' + k, k, t.map(x => x[0] === '' && a.U ? ['', `kitobdan: ${a.U}`] : x), st.opt[k], l) : `<input id="o${k}" data-k="${k}" value="${esc(show(st.opt[k]))}" placeholder="${esc(show(a[k]))}">`}</label>`).join('');
 }
+const MST = { ok: 'Mos', less: 'Kam', none: "Yo'q", more: "Ortiqcha", error: 'Xato', info: '–' }, tone = s => ({ less: 'error', none: 'error', more: 'warn' })[s] || s;
+/** Bir donadan ishlatilgan varaqlar (har tayanchga bitta) bitta qatorga yig'iladi. */
+const parts = r => { const m = new Map(); for (const s of r.src) { const k = s.n === 1 ? `${s.book}|${s.per}` : `${s.book}|${s.per}|${s.sheet}`, e = m.get(k) || { ...s, n: 0, l: [] }; e.n += s.n; if (s.sheet) e.l.push(s.sheet); m.set(k, e); } return [...m.values()].map(e => `${e.book}${e.l.length ? ' л.' + e.l.sort((a, b) => a - b).join(', ') : ''}: ${e.n} × ${e.per}`); };
+/** Girlyandalar, tayanchlar va materiallar hisobi: "varaq: soni × bittadagi". */
+function drawCalc() {
+  const G = hangers(st.files), Q = supports(st.files, st.sup), R = recount(st.files), n = v => v == null ? '–' : esc(show(v));
+  const tab = (cap, head, rows) => rows.length ? `<div class="scroll"><table class="calc"><caption>${cap}</caption><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(([s, ...c]) => `<tr data-s="${tone(s)}"><td class="st">${MST[s]}</td>${c.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
+  const src = r => parts(r).map(esc).join('<br>');
+  const ord = { none: 0, less: 0, more: 1, ok: 2 };
+  $('mat').innerHTML = tab('Girlyandalar soni', ['Holat', 'Varaq', 'Girlyanda', "Qatorlar bo'yicha", 'Vedomost yakuni'], G.map(r => [r.st, `${esc(r.book)} л.${r.sheet}`, esc(r.name) || '–', r.n, n(r.tot)]))
+    + (Q ? tab('Tayanchlar soni', ['Holat', 'Shifr', 'Tayanch raqamlari', `${Q.book} ro'yxati`, `${Q.book} yakuni`, 'ЭВР', Q.spec || 'Spetsifikatsiya'], Q.rows.map(r => [r.st, esc(r.type), esc(r.nums) || '–', r.n, n(r.tot), n(r.main), n(r.have)])) : '')
+    + (R ? tab('Materiallar', ['Holat', 'Element', 'Nomi', 'Hisob (soni × bittadagi)', 'Kerak', `${R.book} da`, 'Farq'], [...R.rows].sort((a, b) => ord[a.st] - ord[b.st]).map(r => [r.st, esc(r.mark), esc(r.name) || '–', src(r), n(r.need), n(r.have), r.have == null ? '–' : (r.have > r.need ? '+' : '') + n(r.have - r.need)])) : '')
+    || `<p class="note">ЭВЛ yoki ОФ va ЭВЛ.С kitoblarini yuklasangiz, hisob shu yerda chiqadi.</p>`;
+}
 function drawResults() {
   const all = check(st), n = s => all.filter(x => x.sev === s).length, km = st.sup.reduce((s, _, i) => s + (spanAt(st.sup, i) || 0), 0) / 1000;
   $('sum').innerHTML = [['error', n('error'), 'xato'], ['warn', n('warn'), 'ogohlantirish'], ['', st.sup.length, `tayanch, oraliqlar yig'indisi ${show(km)} km`], ['', st.cross.length, 'kesishma']].map(([c, v, t]) => `<div class="${c}"><b>${v}</b>${t}</div>`).join('');
@@ -65,6 +80,7 @@ function drawResults() {
     const r = x.go && st[x.go[0] === 's' ? 'sup' : 'cross'].find(q => q.id === +x.go.slice(1));
     return `<li class="${x.sev}"><div><span class="t">${SEV[x.sev]}</span><div class="ref">${esc(x.ref ? pre(x.ref) + x.ref : 'Moslik')}</div></div><div><b>${esc(x.title)}</b><p>${esc(x.text)}</p>${r ? `<div class="where">${esc(r.src)}</div>` : ''}</div>${r ? `<button data-go="${x.go}">Jadvalda ko'rish</button>` : ''}</li>`;
   }).join('') || `<li><div></div><div>${st.files.length || st.sup.length ? 'Bu turdagi topilma yo\'q.' : 'Hali ma\'lumot yo\'q. Kitoblarni yuklang.'}</div></li>`;
+  drawCalc();
   for (const [k, p] of [['sup', 's'], ['cross', 'x']]) for (const r of st[k]) {
     const tr = $(p + r.id), l = all.filter(x => x.go === p + r.id), s = ['error', 'warn', 'info'].find(q => l.some(x => x.sev === q)) || 'ok';
     // qiymat bo'lmasa "Mos" demaymiz
@@ -111,11 +127,12 @@ async function load(files) {
   rebuild(); busy = false; sev = 'all'; draw();
 }
 
+const matText = () => { const R = recount(st.files); return R ? ['', `MATERIALLAR HISOBI (${R.book} bilan)`, ...R.rows.map(r => `[${MST[r.st]}] ${r.mark}: ${parts(r).join(' + ')} = ${show(r.need)}; yozilgan: ${r.have == null ? "yo'q" : show(r.have)}`)] : []; };
 function report() {
   const all = check(st), d = new Date(), a = auto(st), p = n => String(n).padStart(2, 0);
   return [`VL loyihasi tekshiruvi, ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`, st.demo ? 'NAMUNA MA\'LUMOTLAR' : 'Kitoblar: ' + (st.files.map(b => `${b.book || '?'} (${b.name})`).join(', ') || 'yo\'q'),
     `${a.U || '?'} kV, ${a.wire || 'provod noma\'lum'}, ${show(a.L) || '?'} km, tayanchlar: ${st.sup.length}, kesishmalar: ${st.cross.length}`, '',
-    ...all.map((x, i) => `${i + 1}. [${SEV[x.sev]}] ${x.title}. ${x.text}${x.ref ? ` (${pre(x.ref)}${x.ref})` : ''}`), '', 'Avtomatik dastlabki tekshiruv. Yakuniy xulosani mutaxassis beradi.'].join('\r\n');
+    ...all.map((x, i) => `${i + 1}. [${SEV[x.sev]}] ${x.title}. ${x.text}${x.ref ? ` (${pre(x.ref)}${x.ref})` : ''}`), ...matText(), '', 'Avtomatik dastlabki tekshiruv. Yakuniy xulosani mutaxassis beradi.'].join('\r\n');
 }
 
 $('file').onchange = e => { load([...e.target.files]); e.target.value = ''; };
