@@ -29,3 +29,20 @@ test('kitob ichidagi nomuvofiqliklar', () => {
   const e = err(run([['ЭВР.pdf', [profil(), vedomost('3+10'), zazem('1, 5', '2-4')]], ['ЭВЛ.pdf', [uchastka(4)]], ['ЭВЛ.С.pdf', [spetsif(12)]]]));
   for (const t of ['ЭВР: kesishma piketi vedomost va profilda har xil', "ЭВР: tayanchlar soni raqamlar ro'yxatiga mos emas", "ЭВР: jadvalda mavjud bo'lmagan tayanch", 'ЭВЛ: ankerli uchastkada oraliqlar soni xato', 'ЭВЛ.С: miqdor ЭВЛ kitobiga mos emas']) assert.ok(e.includes(t), t + '\n' + e.join('\n'));
 });
+const stamp = no => [c(500, 60, 'РП'), c(560, 60, String(no))];
+const head = y => [c(70, y, 'Поз.'), c(190, y, 'Обозначение'), c(380, y, 'Наименование'), c(560, y, 'Кол.')];
+const girlyanda = (zv, lab = '2х490') => page('5-bet', [c(80, 600, '80'), c(200, 600, lab), c(320, 600, '10х127=1270'), c(400, 600, '350'), c(300, 580, '2680'), ...head(500),
+  ...[['КГН-16-5', 'Узел крепления', 1], ['ПРР-12-1А', 'Звено промежуточное', zv], ['ПС120Б', 'Изолятор стеклянный', 10]].flatMap(([m, t, q], i) => [c(70, 470 - 25 * i, String(i + 1)), c(190, 470 - 25 * i, m), c(380, 470 - 25 * i, t), c(560, 470 - 25 * i, String(q))]), ...stamp(4)]);
+const poydevor = a => page('4-bet', [...head(700), c(70, 670, '1'), c(190, 670, '7271тм-II-1'), c(380, 670, 'Ф5-Ам'), c(560, 670, '4'), c(70, 600, '№ оп.'), c(190, 600, 'Обозначение'), c(70, 560, '4'), c(190, 560, '3080тм-т7'), c(380, 560, 'У220-3т+5'), c(480, 560, a), c(560, 560, '9720'), ...stamp(3)]);
+const burchak = () => { const p = profil(); p.items.push(c(1394, 150, '+00 Уг-1', 90), c(1390, 40, "Уг-1 лево 20°10'")); return p; };
+test('girlyanda jadvali chizmaga solishtiriladi', () => {
+  const t = 'ЭВЛ: girlyanda chizmasi va jadvali mos emas';
+  assert.ok(!err(run([['ЭВР.pdf', [profil()]], ['ЭВЛ.pdf', [girlyanda(2)]]])).includes(t));
+  assert.ok(err(run([['ЭВР.pdf', [profil()]], ['ЭВЛ.pdf', [girlyanda(1)]]])).includes(t));
+  assert.ok(err(run([['ЭВР.pdf', [profil()]], ['ЭВЛ.pdf', [girlyanda(2, '490')]]])).includes(t));
+});
+test('ОФ varag\'idagi burilish burchagi profilga solishtiriladi', () => {
+  const t = "ОФ: tayanch varag'idagi ma'lumot mos emas";
+  assert.ok(!err(run([['ЭВР.pdf', [burchak()]], ['ОФ.pdf', [poydevor("лево 20°10'")]]])).includes(t));
+  assert.ok(err(run([['ЭВР.pdf', [burchak()]], ['ОФ.pdf', [poydevor("лево 21°10'")]]])).includes(t));
+});

@@ -40,7 +40,7 @@ function parse(t, type) {
   return +t > 0 && isFinite(t) ? +t : undefined;
 }
 
-const SEV = { error: 'Xato', warn: 'Ogohlantirish', info: 'Eslatma' };
+const SEV = { error: 'Xato', warn: 'Ogohlantirish', info: 'Eslatma', ok: 'Tekshirildi' };
 const pre = r => /^\d/.test(r) ? 'PUE ' : '';
 function drawTable(k) {
   const L = st[k], C = T[k], p = k[0];
@@ -60,7 +60,7 @@ function drawOpt() {
 function drawResults() {
   const all = check(st), n = s => all.filter(x => x.sev === s).length, km = st.sup.reduce((s, _, i) => s + (spanAt(st.sup, i) || 0), 0) / 1000;
   $('sum').innerHTML = [['error', n('error'), 'xato'], ['warn', n('warn'), 'ogohlantirish'], ['', st.sup.length, `tayanch, oraliqlar yig'indisi ${show(km)} km`], ['', st.cross.length, 'kesishma']].map(([c, v, t]) => `<div class="${c}"><b>${v}</b>${t}</div>`).join('');
-  $('filter').innerHTML = [['all', 'Hammasi'], ['error', 'Xatolar'], ['warn', 'Ogohlantirishlar'], ['info', 'Eslatmalar']].map(([k, t]) => `<button data-f="${k}" aria-pressed="${sev === k}">${t}</button>`).join('');
+  $('filter').innerHTML = [['all', 'Hammasi'], ['error', 'Xatolar'], ['warn', 'Ogohlantirishlar'], ['info', 'Eslatmalar'], ['ok', 'Tekshirilgani']].map(([k, t]) => `<button data-f="${k}" aria-pressed="${sev === k}">${t}</button>`).join('');
   $('list').innerHTML = all.filter(x => sev === 'all' || x.sev === sev).map(x => {
     const r = x.go && st[x.go[0] === 's' ? 'sup' : 'cross'].find(q => q.id === +x.go.slice(1));
     return `<li class="${x.sev}"><div><span class="t">${SEV[x.sev]}</span><div class="ref">${esc(x.ref ? pre(x.ref) + x.ref : 'Moslik')}</div></div><div><b>${esc(x.title)}</b><p>${esc(x.text)}</p>${r ? `<div class="where">${esc(r.src)}</div>` : ''}</div>${r ? `<button data-go="${x.go}">Jadvalda ko'rish</button>` : ''}</li>`;

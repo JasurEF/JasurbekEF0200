@@ -1,7 +1,7 @@
 import { GROUND, CROSS, minVL, minR, MAXSPAN, CORONA } from './vl-norms.js';
 import { BOOKS, wireOf, isAnchor, typeU } from './vl-extract.js';
 import { typeKey } from './vl-sheets.js';
-import { books } from './vl-books.js';
+import { books, details } from './vl-books.js';
 
 const f = (v, d = 2) => String(+(+v).toFixed(d)).replace('.', ',');
 const LAB = { U: 'Kuchlanish', wire: 'Provod markasi', okgt: 'OKGT markasi', L: 'Liniya uzunligi', n: 'Tayanchlar soni', circuits: 'Zanjirlar soni' };
@@ -50,6 +50,7 @@ export function check(st) {
   }
 
   books(files, S, U, o.L, add);
+  details(files, S, add);
 
   // 2. Umumiy talablar
   if (!U) add('info', '', 'Kuchlanish aniqlanmadi', 'Umumiy ma\'lumotda kuchlanishni tanlang, me\'yorlar shunga bog\'liq.');
@@ -111,7 +112,7 @@ export function check(st) {
   }
   if (noGab.length) add('info', '2.5.119, 2.5.139, 2.5.144, 2.5.164', 'Gabarit ko\'rsatilmagan kesishmalar', noGab.map(g => g[1]).join('; ') + '.', 'x' + noGab[0][0].id);
   const em = X.filter(x => x._em); if (em.length) add('info', '2.5.130, 2.5.139, 2.5.144, 2.5.164', 'Provod uzilgan holatni ham tekshiring', `Kesim 185 mm² dan kichik, shuning uchun ${em.length} ta kesishmada qo'shni oraliqda provod uzilgan holat hisobi bo'lishi kerak.`);
-  const r = { error: 0, warn: 1, info: 2 };
+  const r = { error: 0, warn: 1, info: 2, ok: 3 };
   return out.sort((a, b) => r[a.sev] - r[b.sev]);
 }
 export const spanAt = (S, i) => S[i].span ?? (S[i + 1] && S[i].pk != null && S[i + 1].pk > S[i].pk ? S[i + 1].pk - S[i].pk : null);

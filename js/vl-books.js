@@ -106,3 +106,81 @@ export function books(files, S, U, L, add) {
     if (bad.length) add('error', '', `${sp.book}: miqdor ${b.book} kitobiga mos emas`, bad.join('; ') + '.');
   }
 }
+
+const SKIP = /^(ГОСТ|ТУ|М\d|Ø|Сталь)/i;
+/** Spetsifikatsiyani qayta hisoblash: varaqdagi tarkib × shu varaqning loyihadagi soni. */
+export function recount(files) {
+  const sp = files.find(b => b.book === 'ЭВЛ.С' && b.spec.length) || files.find(b => /\.С$/.test(b.book) && b.spec.length); if (!sp) return null;
+  const portals = Math.max(0, ...files.map(b => b.x?.portals || 0)), need = new Map(), used = new Set();
+  for (const b of files) {
+    if (b === sp || !b.x?.asm?.length) continue;
+    // bitta tayanch guruhiga bir necha varaq tegishli bo'lsa (sxema va mahkamlash), takror element bir marta olinadi
+    const by = {};
+    for (const a of b.x.asm) {
+      const U = b.x.use.filter(u => u.sheet === a.sheet), gs = a.portal ? [['portal', portals]] : U.map((u, i) => [u.group || a.sheet + ':' + i, u.qty]);
+      for (const [g, k] of gs) for (const i of a.items) { if (SKIP.test(i.mark) || !k) continue; const key = markKey(i.mark); by[key] ||= { mark: i.mark, name: i.name, g: {} }; by[key].g[g] = Math.max(by[key].g[g] || 0, i.qty * k); }
+    }
+    for (const [key, v] of Object.entries(by)) { const e = need.get(key) || { key, mark: v.mark, name: v.name, by: {}, need: 0 }, q = Object.values(v.g).reduce((a, c) => a + c, 0); e.by[b.book] = q; e.need += q; e.name ||= v.name; need.set(key, e); }
+  }
+  if (!need.size) return null;
+  const like = (m, k) => m === k || (Math.min(m.length, k.length) > 4 && Math.abs(m.length - k.length) < 2 && (m.startsWith(k) || k.startsWith(m)));
+  const rows = [...need.values()].map(e => { const r = sp.spec.filter(s => /^(шт)?$/.test(s.unit) && (s.marks || []).some(m => like(m, e.key))); r.forEach(q => used.add(q)); const have = r.length ? r.reduce((a, q) => a + q.qty, 0) : null; return { ...e, have, st: have == null ? 'none' : have < e.need ? 'less' : have > 1.15 * e.need && have - e.need > 3 ? 'more' : 'ok' }; });
+  const items = new Set(files.flatMap(b => (b.x?.items || []).map(i => markKey(i.mark))));
+  return { book: sp.book, rows, rest: sp.spec.filter(s => s.unit === 'шт' && s.what !== 'sup' && !used.has(s) && !(s.marks || []).some(m => items.has(m))).map(s => s.key) };
+}
+
+export function details(files, S, add) {
+  const main = new Map(S.map(s => [s.num, s])), R = recount(files), E = files.find(b => b.x?.prof), at = r => Object.entries(r.by).map(([b, q]) => `${b} ${q}`).join(' + '), nm = r => r.mark + (r.name ? ` (${r.name.split(',')[0].slice(0, 48)})` : '');
+  if (R) {
+    const g = st => R.rows.filter(r => r.st === st);
+    if (g('less').length) add('error', '', `${R.book}: miqdor yetmaydi`, g('less').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)}), ${f(r.have)} ta yozilgan`).join('; ') + '.');
+    if (g('none').length) add('error', '', `${R.book}: element spetsifikatsiyada yo'q`, g('none').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)})`).join('; ') + '.');
+    if (g('more').length) add('warn', '', `${R.book}: miqdor ortiqcha`, g('more').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)}), ${f(r.have)} ta yozilgan`).join('; ') + '.');
+  }
+  for (const b of files) {
+    const nu = (/\.С$/.test(b.book) ? b.spec : []).filter(s => s.unit === '' && s.text); if (nu.length) add('info', '', `${b.book}: o'lchov birligi yozilmagan`, nu.map(s => `${s.text.split(' | ')[0]}: ${f(s.qty)}`).join('; ') + '.');
+    const x = b.x || {}, bad = [];
+    for (const a of x.asm || []) {
+      const first = a.items[0], n = first && /^КГ[НП]/.test(first.mark) ? first.qty : 0, id = `${a.sheet || pg(a.src)}-varaq`; if (!n) continue;
+      const link = a.items.find(i => /^ПРР-12/.test(i.mark)), ins = a.items.find(i => /^ПС[ДВ]?\d/.test(i.mark));
+      const L = a.dims.len || a.dims.link, z = n > 1 ? `, ${n} zanjir` : '';
+      if (a.dims.len && a.dims.len !== a.dims.link) bad.push(`${id}: o'lcham ${a.dims.link} × 490 yozilgan, umumiy uzunlik ${a.dims.total} mm uchun ${a.dims.len} × 490 bo'lishi kerak`);
+      if (link && L && link.qty !== L * n) { bad.push(`${id}: ${link.mark} chizma bo'yicha ${L} × 490 mm${z}, ya'ni ${L * n} ta kerak, jadvalda ${link.qty} ta`); const q = x.use.filter(u => u.sheet === a.sheet).reduce((s, u) => s + u.qty, 0) * (L * n - link.qty), r = R?.rows.find(r => r.key === markKey(link.mark)); if (r && r.have != null && q) bad.push(`shunga ko'ra ${R.book} da ${link.mark} ${r.need + q} ta bo'lishi kerak, ${f(r.have)} ta yozilgan`); }
+      const d = a.dims.ins; if (d && d.n * d.h !== d.sum) bad.push(`${id}: ${d.n} × ${d.h} = ${d.n * d.h}, ${d.sum} yozilgan`);
+      if (d && ins && ins.qty !== d.n * n) bad.push(`${id}: izolyator chizmada ${d.n} ta${n > 1 ? ` × ${n} zanjir` : ''}, jadvalda ${ins.qty} ta`);
+    }
+    if (bad.length) add('error', '', `${b.book}: girlyanda chizmasi va jadvali mos emas`, bad.join('; ') + '.');
+    const T = new Map((E?.x.prof.turns || []).map(t => [t.num, t.ang])), ft = x.foot || [], wrong = [];
+    for (const q of ft) {
+      const t = T.get(q.num), m = main.get(q.num), id = `${q.sheet || pg(q.src)}-varaq, №${q.num}`;
+      if (t && (t.side !== q.ang.side || Math.abs(t.deg - q.ang.deg) > .005)) wrong.push(`${id}: burilish burchagi ${q.ang.t}, profilda ${t.t}`);
+      if (m && typeKey(m.type) !== typeKey(q.type)) wrong.push(`${id}: ${q.type}, profilda ${m.type}`);
+      const ms = R && files.find(z => z.book === R.book).spec.find(s => s.what === 'sup' && typeKey(s.key) === typeKey(q.type))?.mass; if (ms && q.mass && ms !== q.mass) wrong.push(`${id}: tayanch massasi ${q.mass} kg, spetsifikatsiyada ${ms} kg`);
+      const u = x.use.find(u => u.sheet === q.sheet); if (u?.group && u.group !== q.num) wrong.push(`${q.sheet}-varaq №${q.num} uchun, vedomostda bu varaq №${u.group} ga berilgan`);
+    }
+    const spc = R && files.find(z => z.book === R.book).spec, ms = [];
+    if (spc) for (const i of new Map((x.asm || []).flatMap(a => a.items).filter(i => i.mass).map(i => [markKey(i.mark), i])).values()) { const s = spc.filter(s => (s.marks || []).includes(markKey(i.mark)) && s.mass); if (s.length && !s.some(q => Math.abs(q.mass - i.mass) <= .01 * i.mass)) ms.push(`${i.mark}: ${f(i.mass)} kg, ${R.book} da ${f(s[0].mass)} kg`); }
+    if (ms.length) add('warn', '', `${b.book}: element massasi spetsifikatsiyaga mos emas`, ms.join('; ') + '.');
+    if (wrong.length) add('error', '', `${b.book}: tayanch varag'idagi ma'lumot mos emas`, wrong.join('; ') + '.');
+    // spetsifikatsiyadagi "ОФ, л. 12" havolalari
+    const of = files.find(z => z.book === 'ОФ' && z.x?.index?.length), refs = [];
+    if (of && /\.С$/.test(b.book)) for (const s of b.spec) {
+      const m = s.text?.match(/ОФ[.,] ?л\.? ?(\d+)/); if (!m) continue;
+      const key = s.what === 'sup' ? typeKey(markKey(s.key)) : /ОКГТ/.test(s.text) ? markKey(s.key) : null, w = s.text.match(/[а-яё]{9,}/gi) || [];
+      const hit = of.x.index.filter(i => key ? typeKey(markKey(i.t)).includes(key) : w.some(q => /заград|хомут/i.test(q) && i.t.toLowerCase().includes(q.toLowerCase()))); if (hit.length && !hit.some(i => i.n === +m[1])) refs.push(`${key ? s.key : s.text.split(' | ').find(t => /заград|хомут/i.test(t))}: «ОФ, л. ${m[1]}» yozilgan, ОФ da ${hit.map(i => i.n).join(', ')}-varaq`);
+    }
+    if (refs.length) add('warn', '', `${b.book}: varaq raqamiga havola xato`, refs.join('; ') + '.');
+
+    // nima tekshirilgani: jim o'tgan tekshiruv ham ko'rinsin
+    const done = [];
+    if (b.book !== (E?.book || 'ЭВР') && b.sup?.length && S.length) done.push(`${b.sup.length} ta tayanch raqami va turi ЭВР bilan solishtirildi`);
+    if (x.groups?.length) done.push(`tayanchlar ro'yxati va soni (${x.groups.reduce((a, g) => a + g.rows.length, 0)} guruh)`);
+    if (x.sections?.length) done.push(`${x.sections.reduce((a, s) => a + s.rows.length, 0)} ta ankerli uchastka`);
+    if (x.calc) done.push(`${x.calc.rows.length} ta gabarit hisobi`);
+    if (x.reg) done.push(`${x.reg.list.length} ta kesishma piketi`);
+    if (x.asm?.length) done.push(`${x.asm.length} ta varaq tarkibi (${x.asm.reduce((a, s) => a + s.items.length, 0)} qator)`);
+    if (ft.length) done.push(`${ft.length} ta ankerli tayanch varag'i: raqam, shifr, burilish burchagi, massa`);
+    if (R?.book === b.book) done.push(`${R.rows.length} ta element miqdori qayta hisoblandi, ${R.rows.filter(r => r.st === 'ok').length} tasi mos${R.rest.length ? `. Qayta hisoblab bo'lmagani: ${[...new Set(R.rest)].join(', ')}` : ''}`);
+    if (done.length) add('ok', '', `${b.book}: nima tekshirildi`, done.join('; ') + '.');
+  }
+}

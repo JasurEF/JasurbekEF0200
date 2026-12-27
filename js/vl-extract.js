@@ -110,7 +110,7 @@ export function findSpec(cells, src) {
 }
 
 export function readBook(name, pages) {
-  const b = { lines: [], sup: [], cross: [], spec: [] }, x = { groups: [], sections: [], items: [], sheets: [], blank: [], reg: null, calc: null, prof: null, over: null };
+  const b = { lines: [], sup: [], cross: [], spec: [] }, x = { groups: [], sections: [], items: [], sheets: [], blank: [], reg: null, calc: null, prof: null, over: null, asm: [], use: [], foot: [], index: [], portals: 0 };
   let route = null;
   for (const p of pages) {
     const cells = toCells(p.items), src = `${name}, ${p.name}`;
@@ -121,7 +121,12 @@ export function readBook(name, pages) {
     if (prof && calc) x.over = { ...prof, src };
     else if (prof && prof.sup.length > (x.prof?.sup.length || 0)) x.prof = { ...prof, src };
     if (reg) { x.reg ||= { list: [], pairs: [], types: [], src }; for (const k of ['list', 'pairs', 'types']) x.reg[k].push(...reg[k]); }
-    if (g) x.groups.push({ ...g, src });
+    if (g) { x.groups.push({ ...g, src }); x.use.push(...SH.usage(cells, g)); x.portals = Math.max(x.portals, g.portals); }
+    const no = SH.stampNo(cells), a = SH.assembly(cells), ft = SH.footing(cells, typeOf);
+    if (a) x.asm.push({ sheet: no, src, items: a, dims: SH.dims(cells) });
+    else if (sp && cells.some(c => /портал/i.test(c.t))) x.asm.push({ sheet: no, src, portal: true, items: sp.filter(r => r.unit === 'шт').map(r => ({ mark: r.t.find(t => !/^(ТУ|ГОСТ)/.test(t)) || r.t[0], name: '', qty: r.qty })), dims: {} });
+    if (ft) x.foot.push({ ...ft, sheet: no, src });
+    x.index.push(...SH.index(cells));
     if (sec) x.sections.push({ ...sec, src });
     x.items.push(...SH.items(cells).map(i => ({ ...i, src }))); x.sheets.push(...SH.sheetList(cells).map(i => ({ ...i, src })));
     // trassa uzunligi: "Протяженность по трассе, m"
@@ -129,7 +134,7 @@ export function readBook(name, pages) {
     if (sp) b.spec.push(...sp.map(r => {
       const m = r.t.find(t => !/^(ТУ|ГОСТ|РСТ|РБИД|ОФ[,.]|\d{2,4}тм)/i.test(t)) || r.t[0] || '', all = r.t.join(' '), type = typeOf(all), okgt = r.t.map(okgtOf).find(Boolean) || '', wire = wireOf(all);
       const what = r.unit !== 'шт' && okgt ? 'okgt' : r.unit === 'шт' && type ? 'sup' : /^(км|м|кг)$/.test(r.unit) && wire ? 'wire' : 'item';
-      return { what, key: what === 'okgt' ? okgt : what === 'sup' ? type : what === 'wire' ? wire.mark : m, unit: r.unit, qty: r.qty, shunt: /шунт/i.test(all), marks: r.t.map(SH.markKey), src };
+      return { what, key: what === 'okgt' ? okgt : what === 'sup' ? type : what === 'wire' ? wire.mark : m, unit: r.unit, qty: r.qty, mass: r.mass, text: r.t.join(' | '), shunt: /шунт/i.test(all), marks: r.t.map(SH.markKey), src };
     }));
     else if (!g && !sec) b.spec.push(...findSpec(cells, src));
     if (!g && !prof && !calc && !reg && !sp && !sec) b.sup.push(...findSupports(cells, src));
