@@ -55,5 +55,7 @@ test('girlyanda soni × tarkib spetsifikatsiya bilan solishtiriladi', () => {
   const r = recount(go(12).files).rows.map(r => [r.mark, r.need, r.have, r.st]);
   assert.deepEqual(r, [['КГН-16-5', 6, 6, 'ok'], ['ПРР-12-1А', 12, 12, 'ok'], ['ПС120Б', 60, 60, 'ok']]);
   assert.ok(!err(go(12)).includes(t)); assert.ok(err(go(10)).includes(t));
+  const st = q => recount(go(q).files).rows[1].st; // 12 ta kerak, 3% bilan 13 ta
+  assert.deepEqual([st(12), st(14), st(15)], ['ok', 'ok', 'more']); assert.equal(recount(go(15).files, 20).rows[1].st, 'ok');
   assert.ok(!err(go(12)).includes(y)); assert.ok(err(go(12, 5)).includes(y));
 });

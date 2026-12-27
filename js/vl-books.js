@@ -110,7 +110,8 @@ export function books(files, S, U, L, add) {
 
 const SKIP = /^(ГОСТ|ТУ|М\d|Ø|Сталь)/i;
 /** Spetsifikatsiyani qayta hisoblash: varaqdagi tarkib × shu varaqning loyihadagi soni. */
-export function recount(files) {
+export const RES = 3; // zaxira, %
+export function recount(files, res = RES) {
   const sp = files.find(b => b.book === 'ЭВЛ.С' && b.spec.length) || files.find(b => /\.С$/.test(b.book) && b.spec.length); if (!sp) return null;
   const portals = Math.max(0, ...files.map(b => b.x?.portals || 0)), need = new Map(), used = new Set();
   for (const b of files) {
@@ -127,7 +128,8 @@ export function recount(files) {
   }
   if (!need.size) return null;
   const like = (m, k) => m === k || (Math.min(m.length, k.length) > 4 && Math.abs(m.length - k.length) < 2 && (m.startsWith(k) || k.startsWith(m)));
-  const rows = [...need.values()].map(e => { const r = sp.spec.filter(s => /^(шт)?$/.test(s.unit) && (s.marks || []).some(m => like(m, e.key))); r.forEach(q => used.add(q)); const have = r.length ? r.reduce((a, q) => a + q.qty, 0) : null; return { ...e, have, st: have == null ? 'none' : have < e.need ? 'less' : have > 1.15 * e.need && have - e.need > 3 ? 'more' : 'ok' }; });
+  // yaxlitlash har xil bo'lishi mumkin, shuning uchun 1 donagacha farq ortiqcha hisoblanmaydi
+  const want = e => Math.ceil(e.need * (1 + res / 100) - 1e-9), rows = [...need.values()].map(e => { const r = sp.spec.filter(s => /^(шт)?$/.test(s.unit) && (s.marks || []).some(m => like(m, e.key))); r.forEach(q => used.add(q)); const have = r.length ? r.reduce((a, q) => a + q.qty, 0) : null; return { ...e, have, st: have == null ? 'none' : have < e.need ? 'less' : have > want(e) + 1 ? 'more' : 'ok', want: want(e) }; });
   const items = new Set(files.flatMap(b => (b.x?.items || []).map(i => markKey(i.mark))));
   return { book: sp.book, rows, rest: sp.spec.filter(s => s.unit === 'шт' && s.what !== 'sup' && !used.has(s) && !(s.marks || []).some(m => items.has(m))).map(s => s.key) };
 }
@@ -162,13 +164,15 @@ export function supports(files, S) {
   return { book: of.book, spec: sp?.book, rows, total: of.x.supTot };
 }
 
-export function details(files, S, add) {
-  const main = new Map(S.map(s => [s.num, s])), R = recount(files), E = files.find(b => b.x?.prof), at = r => Object.entries(r.by).map(([b, q]) => `${b} ${q}`).join(' + '), nm = r => r.mark + (r.name ? ` (${r.name.split(',')[0].slice(0, 48)})` : '');
+export function details(files, S, add, res) {
+  const main = new Map(S.map(s => [s.num, s])), R = recount(files, res), E = files.find(b => b.x?.prof), at = r => Object.entries(r.by).map(([b, q]) => `${b} ${q}`).join(' + '), nm = r => r.mark + (r.name ? ` (${r.name.split(',')[0].slice(0, 48)})` : '');
   if (R) {
     const g = st => R.rows.filter(r => r.st === st);
     if (g('less').length) add('error', '', `${R.book}: miqdor yetmaydi`, g('less').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)}), ${f(r.have)} ta yozilgan`).join('; ') + '.');
     if (g('none').length) add('error', '', `${R.book}: element spetsifikatsiyada yo'q`, g('none').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)})`).join('; ') + '.');
-    if (g('more').length) add('warn', '', `${R.book}: miqdor ortiqcha`, g('more').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)}), ${f(r.have)} ta yozilgan`).join('; ') + '.');
+    // zaxira faqat armatura va izolyatorlarga qaraladi, tayanch va fundament elementlariga emas
+    const few = R.rows.filter(r => r.st === 'ok' && r.src.some(s => s.book !== 'ОФ') && r.have + 1 < r.want); if (few.length) add('info', '', `${R.book}: zaxira ${f(res ?? RES)}% dan kam`, few.map(r => `${r.mark}: ${r.need} ta kerak, zaxira bilan ${r.want} ta, ${f(r.have)} ta yozilgan`).join('; ') + '.');
+    if (g('more').length) add('warn', '', `${R.book}: miqdor ortiqcha`, g('more').map(r => `${nm(r)}: ${r.need} ta kerak (${at(r)}), ${f(res ?? RES)}% zaxira bilan ${r.want} ta, ${f(r.have)} ta yozilgan`).join('; ') + '.');
   }
   const G = hangers(files), Q = supports(files, S), hb = G.filter(r => r.st === 'error'), hm = G.filter(r => r.miss);
   if (hb.length) add('error', '', 'Girlyandalar yakuni vedomostga mos emas', hb.map(r => `${r.book} л.${r.sheet}${r.name ? ` (${r.name})` : ''}: qatorlar bo'yicha ${r.n} ta, yakunda ${r.tot} ta`).join('; ') + '.');

@@ -1,7 +1,7 @@
 import { GROUND, CROSS, minVL, minR, MAXSPAN, CORONA } from './vl-norms.js';
 import { BOOKS, wireOf, isAnchor, typeU } from './vl-extract.js';
 import { typeKey } from './vl-sheets.js';
-import { books, details, supports } from './vl-books.js';
+import { books, details, supports, RES } from './vl-books.js';
 
 const f = (v, d = 2) => String(+(+v).toFixed(d)).replace('.', ',');
 const LAB = { U: 'Kuchlanish', wire: 'Provod markasi', okgt: 'OKGT markasi', L: 'Liniya uzunligi', n: 'Tayanchlar soni', circuits: 'Zanjirlar soni' };
@@ -13,7 +13,7 @@ const count = l => { const c = {}; for (const x of l) if (x) c[x] = (c[x] || 0) 
 export function auto(st) {
   const pick = k => { const c = {}; for (const b of st.files) { const v = fact(b, k); if (v != null && v !== '') c[v] = (c[v] || 0) + 1; } const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? (isNaN(e[0]) ? e[0] : +e[0]) : null; };
   const o = {}; for (const k of ['U', 'wire', 'okgt', 'L', 'circuits', 'lim', 'nOkgt']) o[k] = st.opt[k] ?? pick(k);
-  return { split: 1, ice: 10, ...Object.fromEntries(Object.entries(st.opt).filter(e => e[1] != null)), ...o, circuits: o.circuits || 1 };
+  return { split: 1, ice: 10, res: RES, ...Object.fromEntries(Object.entries(st.opt).filter(e => e[1] != null)), ...o, circuits: o.circuits || 1 };
 }
 export const fact = (b, k) => k === 'n' ? (b.sup?.length ? new Set(b.sup.map(s => s.num)).size : b.facts?.n) ?? null : b.facts?.[k] ?? null;
 
@@ -50,7 +50,7 @@ export function check(st) {
   }
 
   books(files, S, U, o.L, add);
-  details(files, S, add);
+  details(files, S, add, o.res);
 
   // 2. Umumiy talablar
   if (!U) add('info', '', 'Kuchlanish aniqlanmadi', 'Umumiy ma\'lumotda kuchlanishni tanlang, me\'yorlar shunga bog\'liq.');
