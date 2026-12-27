@@ -7,7 +7,7 @@ const $ = i => document.getElementById(i), KEY = 'vl-v1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const show = v => v == null ? '' : typeof v === 'number' ? String(+v.toFixed(3)).replace('.', ',') : v;
 const sup = o => ({ num: '', type: '', pk: null, span: null, gab: null, terr: 'n', rho: null, R: null, found: '', src: 'Namuna', ...o });
-const crs = o => ({ name: '', kind: '', from: '', to: '', gab: null, dist: null, ang: null, U2: null, src: 'Namuna', ...o });
+const crs = o => ({ name: '', kind: '', from: '', to: '', gab: null, dist: null, ang: null, U2: null, pk: null, src: 'Namuna', ...o });
 
 function sample() {
   const S = [['1', 'У110-1', 0, 210, 7.4, 80, 9], ['2', 'П110-3', 210, 265, 6.8, 80, 9], ['3', 'П110-3', 475, 280, 5.7, 250, 14], ['4', 'П110-3', 755, 240, 7.1, 250, 18], ['5', 'У110-1+5', 995, null, null, 80, 8]]
@@ -26,7 +26,7 @@ const OPT = [['U', 'Kuchlanish, kV', [['', 'kitobdan'], [35, '35'], [110, '110']
   ['circuits', 'Zanjirlar soni', 'n'], ['split', 'Fazadagi provod soni', 'n'], ['ice', 'Muz devori, mm', 'n'], ['lim', 'Gabarit oraliq, m', 'n'], ['ang', 'Tros himoya burchagi, °', 'n'], ['nSup', 'Ushlab turuvchi girlyandada izolyator', 'n'], ['nTen', 'Tortuvchi girlyandada izolyator', 'n']];
 const T = {
   sup: [['num', '№', 56, 't'], ['type', 'Tayanch turi', 120, 't'], ['pk', 'Piket', 100, 'pk'], ['span', 'Oraliq, m', 76, 'n'], ['gab', 'Yergacha gabarit, m', 84, 'n'], ['terr', 'Joy', 150, Object.entries(GROUND).map(([k, g]) => [k, g[0]])], ['rho', 'ρ, Om·m', 74, 'n'], ['R', 'Yerga ulash, Om', 80, 'n'], ['found', 'Fundament', 130, 't']],
-  cross: [['name', 'Obyekt', 210, 't'], ['kind', 'Turi', 190, [['', 'tanlang'], ...Object.entries(CROSS).map(([k, c]) => [k, c[0]])]], ['from', '№ dan', 60, 't'], ['to', '№ gacha', 64, 't'], ['gab', 'Gabarit, m', 76, 'n'], ['dist', 'Yaqin tayanchgacha, m', 96, 'n'], ['U2', 'Obyekt kV', 70, 'n'], ['ang', 'Burchak, °', 72, 'n']],
+  cross: [['name', 'Obyekt', 210, 't'], ['kind', 'Turi', 190, [['', 'tanlang'], ...Object.entries(CROSS).map(([k, c]) => [k, c[0]])]], ['pk', 'Piket', 90, 'pk'], ['from', '№ dan', 60, 't'], ['to', '№ gacha', 64, 't'], ['gab', 'Gabarit, m', 76, 'n'], ['dist', 'Yaqin tayanchgacha, m', 96, 'n'], ['U2', 'Obyekt kV', 70, 'n'], ['ang', 'Burchak, °', 72, 'n']],
 };
 const pkText = v => v == null ? '' : `${Math.floor(v / 100)}+${(v % 100).toFixed(v % 1 ? 1 : 0).padStart(v % 1 ? 4 : 2, '0').replace('.', ',')}`;
 const val = (r, c) => c[3] === 'pk' ? pkText(r[c[0]]) : show(r[c[0]]);
@@ -68,7 +68,7 @@ function drawResults() {
   for (const [k, p] of [['sup', 's'], ['cross', 'x']]) for (const r of st[k]) {
     const tr = $(p + r.id), l = all.filter(x => x.go === p + r.id), s = ['error', 'warn', 'info'].find(q => l.some(x => x.sev === q)) || 'ok';
     // qiymat bo'lmasa "Mos" demaymiz
-    const chk = k === 'sup' ? r.gab != null || spanAt(st.sup, st.sup.indexOf(r)) || r.R != null : r.gab != null;
+    const chk = k === 'sup' ? r.gab != null || r.R != null : r.gab != null;
     if (tr) { tr.dataset.s = s === 'ok' && !chk ? 'info' : s; tr.cells[0].textContent = s === 'ok' ? (chk ? 'Mos' : '–') : { error: 'Xato', warn: 'Diqqat', info: 'Eslatma' }[s]; }
   }
   for (const [k, lab] of FACTS) { const bad = all.some(x => x.title === `${lab} kitoblarda har xil`); $('books').querySelectorAll(`[data-f=${k}]`).forEach(c => c.classList.toggle('bad', bad && c.textContent !== '–')); }
@@ -101,8 +101,9 @@ async function load(files) {
       b = { name: f.name, ...readBook(f.name, pages) };
       const blank = pages.filter(p => p.items.length < 3).length;
       b.bad = b.chars < 20;
+      const x = b.x, more = [x.groups.length && `${x.groups.length} tayanchlar jadvali`, x.sections.length && `${x.sections.reduce((a, q) => a + q.rows.length, 0)} ankerli uchastka`, x.calc && `${x.calc.rows.length} gabarit hisobi`].filter(Boolean);
       b.msg = b.bad ? 'Matn topilmadi. Skaner yoki yozuvlari chiziqqa aylangan fayl, asl DWG/DXF ni yuklang.'
-        : [`${b.sup.length} tayanch`, `${b.cross.length} kesishma`, `${b.spec.length} spetsifikatsiya qatori`].join(', ') + (blank ? `. ${blank} betda matn yo'q` : '');
+        : [`${b.sup.length} tayanch`, `${b.cross.length} kesishma`, `${b.spec.length} spetsifikatsiya qatori`, ...more].filter(t => !/^0 /.test(t)).join(', ') + (blank ? `. ${blank} betda matn yo'q` : '') || 'Jadval topilmadi';
     } catch (e) { b = { name: f.name, book: '', facts: {}, sup: [], cross: [], spec: [], bad: true, msg: e.message }; }
     st.files = st.files.filter(x => x.name !== f.name).concat(b);
   }

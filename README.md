@@ -4,6 +4,8 @@
 
 - Kitoblararo moslik: kuchlanish, provod, OKGT, uzunlik, tayanchlar soni va turi, spetsifikatsiya miqdori.
 - O'zR PUE 2.5-bobi: yergacha gabarit (2.5.101, 2.5.108), kesishmalar (2.5.119–2.5.166), oraliq (2.5.39), provod kesimi (2.5.38, 2.5.41), yerga ulash (2.5.75), tros (2.5.62, 2.5.65), izolyatorlar (2.5.60).
+- Kitob ichidagi nomuvofiqliklar (`js/vl-books.js`): profil va kesishmalar vedomosti, gabarit hisobi, ankerli uchastkalar, tayanchlar ro'yxati va soni, jamlama va spetsifikatsiya.
+- Varaqlarni o'qish (`js/vl-sheets.js`): bo'ylama profil, o'tishlar hisobi, guruhlangan tayanchlar jadvali, spetsifikatsiya.
 - Me'yorlar: `js/vl-norms.js`, qoidalar: `js/vl-rules.js`, jadvallarni o'qish: `js/vl-extract.js`.
 
 Bino ichki tarmog'i uchun birinchi versiya `ichki.html` da, quyida tasvirlangan.

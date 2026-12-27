@@ -13,7 +13,8 @@ async function readPdf(buf, step) {
       const [a, b, , , x, y] = i.transform;
       return { t: i.str, x: x * c - y * s, y: x * s + y * c, w: i.width, h: Math.hypot(a, b) || i.height || 1, r: ((Math.atan2(b, a) - rot) * 180 / Math.PI + 720) % 360 };
     });
-    pages.push({ name: n + '-bet', items });
+    const [x0, y0, , y1] = pg.view;
+    pages.push({ name: n + '-bet', items, H: rot || Math.abs(x0) + Math.abs(y0) > 5 ? 0 : y1 }); // H: faqat burilmagan betlarda
     pg.cleanup();
   }
   await task.destroy();

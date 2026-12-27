@@ -1,0 +1,31 @@
+// Varaq tuzilishi haqiqiy kitoblardagidek, raqamlar o'ylab topilgan.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readBook } from '../js/vl-extract.js';
+import { check } from '../js/vl-rules.js';
+
+const H = 12, c = (x, y, t, r = 0) => { const w = t.length * 6; return r ? { t, x: x + H / 2, y: y - w / 2, w, h: H, r } : { t, x: x - w / 2, y: y - H / 2, w, h: H, r: 0 }; };
+const page = (name, items) => ({ name, items });
+const SUPS = [['1', 'У220-3т', 100], ['2', 'ПСБ220-1т', 300], ['3', 'ПСБ220-1т', 500], ['4', 'У220-3т+5', 700]];
+const profil = () => page('1-bet', SUPS.flatMap(([n, t, pk], i) => [c(pk * 2, 400, '№' + n), c(pk * 2, 384, t), c(pk * 2 - 6, 300, `ПК ${pk / 100}+00`, 90), ...(i < 3 ? [c(pk * 2 + 200, 310, '200m')] : [])])
+  .concat([c(690, 100, '+40 ВЛ 10 kV', 90), c(1100, 100, '+50 газ', 90), c(700, 450, 'Переход №1'), c(700, 600, 'ВЛ 220 кВ')]));
+const vedomost = (pk = '3+40') => page('2-bet', [c(200, 780, 'Наименование'), c(200, 766, 'пересекаемого'), c(300, 775, 'Пикеты'), c(400, 744, 'Номер'), c(480, 744, 'Шифр'),
+  c(200, 700, 'Воздушная линия 10 кВ'), c(300, 700, pk), c(400, 708, '2'), c(480, 708, 'ПСБ220-1т'), c(400, 692, '3'), c(480, 692, 'ПСБ220-1т'), c(200, 640, 'Газопровод-300'), c(300, 640, '5+50'), c(400, 648, '3'), c(480, 648, 'ПСБ220-1т'), c(400, 632, '4'), c(480, 632, 'У220-3т+5')]);
+const zazem = (a = '1, 4', b = '2-3', q = 2) => page('3-bet', [c(156, 800, 'Номер опоры'), c(290, 807, 'Количество'), c(290, 793, 'опор, шт'), c(370, 795, 'заземляющего'), c(156, 700, a), c(290, 700, '2'), c(156, 650, b), c(290, 650, String(q)), c(300, 38, 'Ведомость заземляющих устройств опор')]);
+const uchastka = (n = 3, q = 18) => page('1-bet', [c(119, 814, 'Номера опор,'), c(119, 785, 'анкерный пролет'), c(232, 785, 'пролетов'), c(539, 785, 'вибрации, шт.'), c(119, 730, '1-4'), c(232, 730, String(n)), c(340, 730, '7.2'), c(539, 730, String(q)), c(276, 690, 'Гаситель типа ГПГ-2,4-11-600/23'), c(539, 690, '18')]);
+const spetsif = q => page('1-bet', [c(71, 816, 'Поз.'), c(198, 809, 'Наименование'), c(446, 815, 'Ед.'), c(496, 808, 'Кол-во'), c(71, 700, '1'), c(200, 700, 'Гаситель вибрации'), c(360, 706, 'ГПГ-2,4-11-600/23'), c(446, 700, 'шт'), c(496, 700, String(q)), c(553, 700, '6.4')]);
+const run = bs => { const files = bs.map(([n, p]) => ({ name: n, ...readBook(n, p) })), E = files[0]; return { files, out: check({ opt: {}, files, sup: E.sup.map((s, i) => ({ id: i, terr: 'n', ...s })), cross: E.cross.map((s, i) => ({ id: i, ...s })) }) }; };
+const err = r => r.out.filter(x => x.sev === 'error').map(x => x.title);
+
+test('profildan tayanch, piket, oraliq va kesishmalar', () => {
+  const b = readBook('ЭВР.pdf', [profil(), vedomost()]);
+  assert.deepEqual(b.sup.map(s => [s.num, s.type, s.pk, s.span]), [['1', 'У220-3Т', 100, 200], ['2', 'ПСБ220-1Т', 300, 200], ['3', 'ПСБ220-1Т', 500, 200], ['4', 'У220-3Т+5', 700, null]]);
+  assert.deepEqual(b.cross.map(x => [x.pk, x.kind, x.from, x.to, x.U2]), [[340, 'vl', '2', '3', 10], [550, 'pipe', '3', '4', null]]);
+});
+test('to\'g\'ri kitoblarda xato chiqmaydi', () => {
+  assert.deepEqual(err(run([['ЭВР.pdf', [profil(), vedomost(), zazem()]], ['ЭВЛ.pdf', [uchastka()]], ['ЭВЛ.С.pdf', [spetsif(18)]]])), []);
+});
+test('kitob ichidagi nomuvofiqliklar', () => {
+  const e = err(run([['ЭВР.pdf', [profil(), vedomost('3+10'), zazem('1, 5', '2-4')]], ['ЭВЛ.pdf', [uchastka(4)]], ['ЭВЛ.С.pdf', [spetsif(12)]]]));
+  for (const t of ['ЭВР: kesishma piketi vedomost va profilda har xil', "ЭВР: tayanchlar soni raqamlar ro'yxatiga mos emas", "ЭВР: jadvalda mavjud bo'lmagan tayanch", 'ЭВЛ: ankerli uchastkada oraliqlar soni xato', 'ЭВЛ.С: miqdor ЭВЛ kitobiga mos emas']) assert.ok(e.includes(t), t + '\n' + e.join('\n'));
+});

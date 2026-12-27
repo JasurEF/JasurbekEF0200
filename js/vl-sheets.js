@@ -1,0 +1,167 @@
+// Haqiqiy VL kitoblaridagi varaqlar: bo'ylama profil, o'tishlar hisobi, kesishmalar vedomosti,
+// guruhlangan tayanchlar, ankerli uchastkalar, spetsifikatsiya. Ustunlar sarlavha markazi bo'yicha aniqlanadi.
+import { cyr } from './extract.js';
+import { kindOf } from './vl-norms.js';
+
+const n = t => { const m = String(t).trim().replace(',', '.').match(/^-?\d+(?:\.\d+)?$/); return m ? +m[0] : null; };
+const flat = cells => cells.filter(c => c.a === 0 || c.a === 360);
+const near = (list, f) => list.reduce((a, c) => !a || f(c) < f(a) ? c : a, null);
+const PK = /^ПК ?(\d+) ?\+ ?(\d{1,2}(?:[.,]\d+)?)$/i, pk = t => { const m = t.trim().match(PK); return m ? +m[1] * 100 + +m[2].replace(',', '.') : null; };
+export const markKey = t => cyr(String(t)).replace(/Y/g, 'У').replace(/^СТОЙКА /, '').replace(/[^А-Я\d.,/+-]/g, '').replace(/,/g, '.');
+export const typeKey = t => String(t || '').replace(/(\d{2,3})[ТT]?(-\d+)[ТT]?/, '$1$2'); // "т" (trosostoykali) belgisi hamma varaqda ham yozilmaydi
+/** Kesishma turi. Yerosti quvuri va kabelga gabarit me'yori yo'q. */
+export function crossKind(t) {
+  if (/кабел|kabel/i.test(t)) return 'cable';
+  if (/chuq|глуб|подзем/i.test(t) && /газ|нефт|вод|труб|G[Yy]u/i.test(t)) return 'pipeU';
+  if (/^\+?\d*\s*газ\.?$/i.test(t.trim())) return 'pipe';
+  if (/асф/i.test(t)) return 'road';
+  if (/ж\.? ?д(?:ор|\.|$)/i.test(t)) return 'rail';
+  if (/воздушн\S* лини/i.test(t)) return 'vl';
+  return kindOf(t);
+}
+export const kv = t => +(cyr(t).match(/(\d+(?:[.,]\d+)?) ?КV|(\d+(?:[.,]\d+)?) ?КВ/)?.slice(1).find(Boolean) || '').replace(',', '.') || null;
+const fam = k => /^pipe/.test(k) ? 'pipe' : /^rail/.test(k) ? 'rail' : k;
+export const sameKind = (a, b) => fam(a) === fam(b);
+
+/** Bo'ylama profil: "№5" ostida shifr, tik yozilgan "ПК 09+20", oraliqda "190m", pastda "+44 ВЛ 0.4 kV". */
+export function profile(cells, typeOf) {
+  const F = flat(cells), V = cells.filter(c => c.a === 90), S = [];
+  for (const c of F) {
+    const m = c.t.match(/^№ ?(\d+[а-яa-z]?)$/i); if (!m) continue;
+    const t = near(F.filter(o => typeOf(o.t) && Math.abs(o.x - c.x) < 2 * c.h && c.y - o.y > .5 * c.h && c.y - o.y < 2.5 * c.h), o => Math.abs(o.x - c.x));
+    if (t) S.push({ num: m[1], type: typeOf(t.t), x: c.x, h: c.h });
+  }
+  if (S.length < 2) return null;
+  S.sort((a, b) => a.x - b.x);
+  const P = V.map(c => ({ x: c.x, v: pk(c.t), h: c.h })).filter(p => p.v != null);
+  for (const s of S) { const p = near(P, q => Math.abs(q.x + .5 * q.h - s.x)); s.pk = p && Math.abs(p.x + .5 * p.h - s.x) < 3 * s.h ? p.v : null; }
+  if (S.filter(s => s.pk != null).length < 2) return null;
+  const M = F.map(c => ({ x: c.x, h: c.h, v: +(c.t.match(/^(\d{2,3}(?:[.,]\d)?) ?[mм]$/)?.[1] || 0) })).filter(c => c.v && c.h > .7 * S[0].h);
+  S.forEach((s, i) => { const b = S[i + 1]; s.span = b ? near(M.filter(m => m.x > s.x && m.x < b.x), m => Math.abs(m.x - (s.x + b.x) / 2))?.v ?? null : null; });
+  const K = S.filter(s => s.pk != null), at = x => { let i = K.findIndex(s => s.x > x); i = i < 0 ? K.length - 1 : Math.max(i, 1); const a = K[i - 1], b = K[i]; return a.pk + (x - a.x) / (b.x - a.x) * (b.pk - a.pk); };
+  const X = [];
+  for (const c of V) {
+    const m = c.t.match(/^\+ ?(\d\d)(?:[.,]\d)? ?(.+)$/); if (!m || /^(Уг|н\. ?тр|к\. ?тр)/i.test(m[2])) continue;
+    const e = at(c.x + .3 * c.h), v = Math.round((e - +m[1]) / 100) * 100 + +m[1];
+    X.push({ pk: v, name: m[2], kind: crossKind(m[2]), U2: kv(m[2]) });
+  }
+  const T = F.flatMap(c => { const m = c.t.match(/^Переход ?№ ?(\d+)$/i); if (!m) return []; const i = S.findIndex(s => s.x > c.x); return i > 0 ? [{ n: +m[1], a: S[i - 1], b: S[i] }] : []; });
+  return { sup: S.map(({ num, type, pk, span }) => ({ num, type, pk, span })), cross: X.sort((a, b) => a.pk - b.pk), trans: [...new Map(T.map(t => [t.n, { n: t.n, a: t.a.num, b: t.b.num, pa: t.a.pk, pb: t.b.pk }])).values()] };
+}
+
+/** "Результаты расчетов": o'tish, obyekt, x, f, hisobiy va talab qilingan gabarit; yonidagi dastlabki ma'lumotlar. */
+export function calc(cells) {
+  const F = flat(cells), head = F.find(c => /^Пересекаем\S* объект/i.test(c.t)), title = F.find(c => /Результаты расч/i.test(c.t));
+  if (!head || !title) return null;
+  const H = head.h, col = re => F.filter(c => re.test(c.t) && Math.abs(c.y - head.y) < 4 * H && c.x > head.x - 20 * H && c.x < head.x + 50 * H);
+  const no = col(/перехода$|^№$/i)[0], dx = col(/^Расстояни|[xх] ?\[/i)[0], ff = col(/Стрела/i)[0], all = col(/Требуем/i)[0];
+  if (!no || !dx || !ff || !all) return null;
+  const R = F.filter(c => c.y < head.y - 2 * H && c.x > no.x - 3 * H && c.x < head.x + 45 * H), objs = R.filter(c => Math.abs(c.x - head.x) < 8 * H && crossKind(c.t)).sort((a, b) => b.y - a.y);
+  const nums = objs.map(o => R.filter(c => Math.abs(c.y - o.y) < .4 * H && c.x > o.x && n(c.t) != null).sort((a, b) => a.x - b.x));
+  const rows = objs.map((o, i) => { const v = nums[i].map(c => n(c.t)); return v.length < 5 ? null : { y: o.y, name: o.t, kind: crossKind(o.t), U2: kv(o.t), x: v[0], dh: v[1], f: v[2], gab: v[3], req: v[4] }; }).filter(Boolean);
+  // o'tish raqami bir necha satrga birlashtirilgan katak: tartib o'zgarmaydi va raqam satrlar markazida turadi
+  const N = R.filter(c => Math.abs(c.x - no.x) < 2 * H && /^\d+$/.test(c.t)).sort((a, b) => b.y - a.y);
+  let k = 0;
+  for (const c of N) { let best = null; for (let e = k + 1; e <= rows.length; e++) { const d = Math.abs((rows[k].y + rows[e - 1].y) / 2 - c.y); if (!best || d < best.d) best = { d, e }; } if (!best) break; for (; k < best.e; k++) rows[k].n = +c.t; }
+  // dastlabki ma'lumotlar: ustun = o'tish
+  const tn = F.find(c => /^Переход ?№$/.test(c.t)), inp = {};
+  if (tn) {
+    const hs = F.filter(c => /^\d+$/.test(c.t) && tn.y - c.y > .5 * H && tn.y - c.y < 3 * H), left = Math.min(...hs.map(c => c.x));
+    for (const h of hs) inp[h.t] = { sig: [] };
+    const row = (l, f) => { for (const c of F) if (Math.abs(c.y - l.y) < .3 * H && c.x > left - 1.5 * H && n(c.t) != null) { const h = near(hs, q => Math.abs(q.x - c.x)); if (h && Math.abs(h.x - c.x) < 1.5 * H) f(inp[h.t], n(c.t)); } };
+    for (const c of F) if (c.x < left && c.y < tn.y && c.y > title.y) { if (/^σ/.test(c.t)) row(c, (o, v) => o.sig.push(v)); else if (/^Приведен/.test(c.t)) row(c, (o, v) => o.lpr = v); else if (/^Расчетн/.test(c.t)) row(c, (o, v) => o.l = v); else if (/^Δh$/.test(c.t)) row(c, (o, v) => o.dh = v); }
+  }
+  const g = F.map(c => c.t.match(/^(\d+(?:[.,]\d+)?)[×xх]10$/)).filter(Boolean).map(m => +m[1].replace(',', '.') / 1000);
+  return { rows: rows.map(({ y, ...r }) => r), inp, g: g.length ? Math.min(...g) : null };
+}
+
+/** "Ведомость пересечений": nom, piket, tayanchlar jufti. */
+export function register(cells) {
+  const F = flat(cells), h = F.find(c => /^Пикет/i.test(c.t)), num = F.find(c => /^Номер$/i.test(c.t));
+  if (!h || !num || !F.some(c => /пересекаем/i.test(c.t))) return null;
+  const H = h.h, P = F.filter(c => Math.abs(c.x - h.x) < 3 * H && /^\d+ ?\+ ?\d\d$/.test(c.t) && c.y < h.y);
+  const names = F.filter(c => c.x < h.x - 3 * H && c.y < num.y && (crossKind(c.t) || /лини|провод|дорог/i.test(c.t)));
+  const list = P.map(c => { const o = near(names, q => Math.abs(q.y - c.y)); return o && Math.abs(o.y - c.y) < 1.2 * H ? { y: c.y, pk: +c.t.split('+')[0] * 100 + +c.t.split('+')[1], name: o.t, kind: crossKind(o.t), U2: kv(o.t) } : null; }).filter(Boolean);
+  const N = F.filter(c => Math.abs(c.x - num.x) < 2 * H && /^\d+[а-я]?$/.test(c.t) && c.y < num.y).sort((a, b) => b.y - a.y), pairs = [];
+  for (let i = 0; i + 1 < N.length; i += 2) pairs.push([N[i].t, N[i + 1].t]);
+  const types = N.map(c => ({ num: c.t, t: near(F.filter(o => o.x > c.x + 2 * H && Math.abs(o.y - c.y) < .6 * H && /\d{2,3}/.test(o.t)), o => o.x - c.x)?.t || '' }));
+  return { list: list.sort((a, b) => b.y - a.y).map(({ y, ...r }) => r), pairs, types };
+}
+
+const LIST = /^\d{1,3}[а-яa-z]?(?:\s*[-–,;]\s*\d{1,3}[а-яa-z]?)*[,;]?$/i;
+export function expand(t) {
+  return t.split(/[,;]/).flatMap(q => { const m = q.trim().match(/^(\d+) ?[-–] ?(\d+)$/); if (m && +m[2] > +m[1] && m[2] - m[1] < 500) return Array.from({ length: m[2] - m[1] + 1 }, (_, i) => String(+m[1] + i)); const z = cyr(q.trim()).toLowerCase(); return z ? [z] : []; });
+}
+/** Tayanchlar turi bo'yicha guruhlangan jadval: "ПСБ220-1т | 3-8, 11-16, 19-26 | 22". */
+export function groups(cells, typeOf) {
+  const F = flat(cells), h = F.find(c => /^Номера? опор[ыа]?$/i.test(c.t) || (/^Номера?$/i.test(c.t) && F.some(o => /^опор[ыа]?$/i.test(o.t) && Math.abs(o.x - c.x) < c.h && c.y - o.y > 0 && c.y - o.y < 2 * c.h)));
+  if (!h) return null;
+  const H = h.h, B = [];
+  for (const c of F.filter(c => Math.abs(c.x - h.x) < 2.5 * H && c.y < h.y - H && LIST.test(c.t.trim())).sort((a, b) => b.y - a.y)) {
+    const q = B[B.length - 1];
+    if (q && /[,;]$/.test(q.t) && q.lo - c.y < 1.8 * H) { q.t += ' ' + c.t.trim(); q.lo = c.y; } else B.push({ t: c.t.trim(), hi: c.y, lo: c.y });
+  }
+  const kol = near(F.filter(c => /^Кол(?:\.|-во|ичество)?,? ?(?:шт\.?|опор)?$/i.test(c.t) && Math.abs(c.y - h.y) < 3 * H), c => Math.abs(c.x - h.x));
+  const types = F.flatMap(c => { const t = typeOf(c.t) || (/^СК\d+-ОКГТ/i.test(cyr(c.t)) ? cyr(c.t) : ''); return t ? [{ t, x: c.x, y: c.y }] : []; });
+  const mount = F.some(c => /подве(?:сок|ски|-)/i.test(c.t) && Math.abs(c.y - h.y) < 4 * H), rows = [];
+  for (const b of B) {
+    const y = (b.hi + b.lo) / 2, r = (b.hi - b.lo) / 2 + 1.8 * H, w = o => Math.abs(o.y - y), t = near(types.filter(o => w(o) < r && Math.abs(o.x - h.x) < 40 * H), o => w(o) + .02 * Math.abs(o.x - h.x));
+    const q = kol && near(F.filter(o => Math.abs(o.x - kol.x) < 2 * H && /^\d+$/.test(o.t) && w(o) < r), w), fd = near(F.filter(o => w(o) < r && /^(Ф\d|Ф-|Пробур|Копан)/.test(o.t)), w);
+    const L = mount ? F.filter(o => w(o) < .6 * H && o.x > h.x + 10 * H && /^\d+(?: ?; ?\d+)*$/.test(o.t)).sort((a, c) => a.x - c.x).slice(-2).map(o => o.t.split(';').map(Number)) : [];
+    rows.push({ type: t?.t || '', nums: expand(b.t), text: b.t.replace(/[,;]$/, ''), qty: q ? +q.t : null, found: fd?.t || '', per: L[1] ? L[0] : null, all: L[1] || null });
+  }
+  if (!rows.length) return null;
+  const title = F.filter(c => /^Ведомость/i.test(c.t)).sort((a, b) => a.y - b.y)[0]?.t || '';
+  return { title, earth: /зазем/i.test(F.map(c => c.t).join(' ').slice(0, 900)) && !rows.some(r => r.type), mount, rows };
+}
+
+/** Ankerli uchastkalar: "2-9 | 7 | 7.26 | 1.3427 | 42". */
+export function sections(cells) {
+  const F = flat(cells), h = F.find(c => /^анкерн\S* прол/i.test(c.t)), g = F.find(c => /^вибрации, шт/i.test(c.t)); if (!h) return null;
+  const H = h.h, rows = F.filter(c => Math.abs(c.x - h.x) < 2.5 * H && c.y < h.y && /^\d+ ?[-–] ?\d+$/.test(c.t)).sort((a, b) => b.y - a.y).map(c => {
+    const v = F.filter(o => Math.abs(o.y - c.y) < .5 * H && o.x > c.x && n(o.t) != null).sort((a, b) => a.x - b.x), [a, b] = c.t.split(/[-–]/).map(Number);
+    return { a, b, n: v[0] ? n(v[0].t) : null, q: g ? n(near(v, o => Math.abs(o.x - g.x))?.t ?? '') : null, y: c.y };
+  });
+  if (!rows.length) return null;
+  const last = rows[rows.length - 1].y, tot = g && F.filter(c => c.y < last - .5 * H && Math.abs(c.x - g.x) < 2 * H && /^\d+$/.test(c.t)).sort((a, b) => b.y - a.y)[0];
+  return { rows: rows.map(({ y, ...r }) => r), total: tot ? +tot.t : null, okgt: F.some(c => /ОКГТ/.test(c.t)) };
+}
+
+const UNIT = /^(шт|компл|km|км|m|м|kg|кг)\.?$/i;
+/** Spetsifikatsiya: o'lchov birligi katagidan o'ngdagi son miqdor, chapdagi matn marka va nom. */
+export function spec(cells) {
+  const F = flat(cells); if (!F.some(c => /^Наименование/i.test(c.t)) || !F.some(c => /^(Коли-|Кол-во|Кол\.|Количество)$/i.test(c.t))) return null;
+  const U = F.filter(c => UNIT.test(c.t) && F.some(o => o.x > c.x && o.x < c.x + 9 * c.h && Math.abs(o.y - c.y) < .5 * c.h && n(o.t) != null)); if (!U.length) return null;
+  const ps = F.find(c => /^(Поз|№)/i.test(c.t)), pos = ps ? F.filter(c => Math.abs(c.x - ps.x) < 2 * ps.h && c.y < ps.y && /^\d+$/.test(c.t) && !U.some(u => Math.abs(u.y - c.y) < .5 * c.h)) : []; // birligi yozilmagan qatorlar
+  const ux = U.map(c => c.x).sort((a, b) => a - b)[U.length >> 1], out = [];
+  for (const u of U) {
+    if (Math.abs(u.x - ux) > 2 * u.h) continue;
+    const q = near(F.filter(o => o.x > u.x && Math.abs(o.y - u.y) < .5 * u.h && n(o.t) != null), o => o.x - u.x);
+    const T = F.filter(o => o.x < u.x - 2 * u.h && /[А-Яа-яA-Za-z]{1}/.test(o.t) && Math.abs(o.y - u.y) < 1.9 * u.h && near([...U, ...pos], z => Math.abs(z.y - o.y)) === u).sort((a, b) => b.x - a.x || b.y - a.y);
+    out.push({ unit: u.t.replace('.', '').toLowerCase().replace('km', 'км').replace(/^m$/, 'м').replace('kg', 'кг'), qty: n(q.t), y: u.y, t: T.map(o => o.t) });
+  }
+  return out;
+}
+/** Kitobdagi yakuniy miqdorlar: "Шифр ... Кол. шт." yoki "ГПГ-... 192". Spetsifikatsiya bilan solishtiriladi. */
+export function items(cells) {
+  const F = flat(cells), out = [];
+  for (const h of F.filter(c => /^Кол\. ?шт\.?$/i.test(c.t))) {
+    const s = near(F.filter(c => /^Шифр$/i.test(c.t) && c.x < h.x && Math.abs(c.y - h.y) < 2 * h.h), c => h.x - c.x); if (!s) continue;
+    for (const q of F.filter(c => Math.abs(c.x - h.x) < 2 * h.h && c.y < h.y && /^\d+$/.test(c.t))) {
+      const m = near(F.filter(c => Math.abs(c.x - s.x) < 6 * h.h && c.y < s.y && /[А-Я]\S*\d/i.test(c.t)), c => Math.abs(c.y - q.y));
+      if (m && Math.abs(m.y - q.y) < .6 * h.h) out.push({ mark: m.t, qty: +q.t });
+    }
+  }
+  for (const c of F) { const m = c.t.match(/(ГПГ|ПЗС|ГВ)-\S+/); const q = m && near(F.filter(o => o.x > c.x + 8 * c.h && Math.abs(o.y - c.y) < .95 * c.h && /^\d+$/.test(o.t)), o => Math.abs(o.y - c.y)); if (q && F.some(o => /анкерн\S* прол/i.test(o.t))) out.push({ mark: m[0], qty: +q.t, min: true }); }
+  return out;
+}
+/** "2-5 ... 3 л." kabi nomuvofiqliklar. */
+export function sheetList(cells) {
+  const F = flat(cells); if (!F.some(c => /^(Ведомость рабочих чертежей|Перечень спецификаций)/i.test(c.t))) return [];
+  return F.flatMap(c => { const m = c.t.match(/^(\d+) ?[-–] ?(\d+)$/), l = m && F.find(o => o.x > c.x && Math.abs(o.y - c.y) < .8 * c.h && /^\d+ ?л\.?$/.test(o.t)); return l && parseInt(l.t) !== m[2] - m[1] + 1 ? [{ t: c.t, n: m[2] - m[1] + 1, w: parseInt(l.t) }] : []; });
+}
+/** Matni faqat shtampda bo'lgan bet: jadval rasm qilib qo'yilgan bo'lishi mumkin. */
+export function blank(cells, H) {
+  const F = flat(cells); if (!H || !F.length || F.some(c => c.y > .3 * H)) return '';
+  return F.filter(c => /^(Таблица|Ведомость|Схема|План|Спецификация)/i.test(c.t)).sort((a, b) => a.y - b.y)[0]?.t || 'matnsiz varaq';
+}

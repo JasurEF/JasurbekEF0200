@@ -1,6 +1,7 @@
 // VL kitoblaridan umumiy ma'lumot, tayanchlar, kesishmalar va spetsifikatsiyani ajratish.
 import { norm, cyr, toCells } from './extract.js';
 import { kindOf } from './vl-norms.js';
+import * as SH from './vl-sheets.js';
 
 export const BOOKS = ['ЭВР', 'ЭВП', 'ЭВЛ', 'ЭВЛ.С', 'ЭВОЛС', 'ЭВОЛС.С', 'ОФ', 'ОФ.С'];
 const N = '(?<![А-ЯA-Z])', E = '(?![А-Яа-яA-Za-z])';
@@ -17,7 +18,7 @@ export const typeOf = t => { const m = up(t).match(TYPE); return m ? m[1].replac
 export const typeU = t => +(up(t || '').match(TYPE) || [])[2] || null;
 export const isAnchor = t => /^\d?(У|К|А)/.test(up(t || ''));
 export const wireOf = t => { const m = up(t).match(/(?<![А-Я])(АС(?:КУ|КС|КП|К|П)?)[ -]*(\d{2,3})(?: ?\/ ?(\d+(?:\.\d+)?))?(?!\d)/); return m && +m[2] >= 25 && +m[2] <= 700 ? { mark: `${m[1]} ${m[2]}${m[3] ? '/' + m[3] : ''}`, S: +m[2] } : null; };
-export const okgtOf = t => (up(t).match(/ОКГТ[-А-Я\d.,/()x* ]*[\dА-Я)]/) || [''])[0].replace(/ /g, '').slice(0, 60);
+export const okgtOf = t => (up(t).match(/(?<!-)ОКГТ[-А-Я\d.,/()x* ]*[\dА-Я)]/) || [''])[0].replace(/ /g, '').slice(0, 60);
 const num = t => { const m = norm(t).match(/^[≥>~]? ?(\d+(?:\.\d+)?) ?(?:м|m|Ом)?$/); return m ? +m[1] : null; };
 export const pkOf = t => { const m = norm(t).match(/(\d+) ?\+ ?(\d{1,2}(?:\.\d+)?)(?!\d)/); return m ? +m[1] * 100 + +m[2] : null; };
 
@@ -30,7 +31,7 @@ export function factsOf(lines) {
   return {
     U: +(top(us) || top([...U.matchAll(/(?<!\d)(35|110|220) ?КВ/g)].map(m => m[1]))) || null,
     wire: top(lines.map(l => wireOf(l)?.mark)), okgt: top(lines.map(okgtOf)), L: L ? +L[1] : null, n: n ? +n[1] : null, lim: lim ? +lim[1] : null,
-    tros: /ТРОС|ОКГТ/.test(U), circuits: /ДВУХЦЕПН/.test(U) ? 2 : /ОДНОЦЕПН/.test(U) ? 1 : null,
+    tros: /ТРОС|ОКГТ/.test(U), circuits: +(all.match(/([36]) ?[xх×] ?АС ?\d/) || [])[1] / 3 || (/ДВУХЦЕПН\S* (?:ВЛ|ЛИНИ|ОПОР)/.test(U) ? 2 : /ОДНОЦЕПН\S* (?:ВЛ|ЛИНИ|ОПОР|\S+ ОПОР)/.test(U) ? 1 : null), nOkgt: +(all.match(/(\d) ?[xх×] ?ОКГТ/i) || [])[1] || null, perRoute: /на 1 ?м\S* трассы/i.test(t),
   };
 }
 
@@ -109,12 +110,65 @@ export function findSpec(cells, src) {
 }
 
 export function readBook(name, pages) {
-  const b = { lines: [], sup: [], cross: [], spec: [] };
+  const b = { lines: [], sup: [], cross: [], spec: [] }, x = { groups: [], sections: [], items: [], sheets: [], blank: [], reg: null, calc: null, prof: null, over: null };
+  let route = null;
   for (const p of pages) {
     const cells = toCells(p.items), src = `${name}, ${p.name}`;
     b.lines.push(...cells.map(c => c.t));
-    b.sup.push(...findSupports(cells, src)); b.cross.push(...findCrossings(cells, src)); b.spec.push(...findSpec(cells, src));
+    const calc = SH.calc(cells), prof = SH.profile(cells, typeOf), reg = SH.register(cells), g = SH.groups(cells, typeOf), sec = SH.sections(cells), sp = SH.spec(cells), bl = SH.blank(cells, p.H);
+    if (bl) x.blank.push({ src, t: bl });
+    if (calc) x.calc = { ...calc, src };
+    if (prof && calc) x.over = { ...prof, src };
+    else if (prof && prof.sup.length > (x.prof?.sup.length || 0)) x.prof = { ...prof, src };
+    if (reg) { x.reg ||= { list: [], pairs: [], types: [], src }; for (const k of ['list', 'pairs', 'types']) x.reg[k].push(...reg[k]); }
+    if (g) x.groups.push({ ...g, src });
+    if (sec) x.sections.push({ ...sec, src });
+    x.items.push(...SH.items(cells).map(i => ({ ...i, src }))); x.sheets.push(...SH.sheetList(cells).map(i => ({ ...i, src })));
+    // trassa uzunligi: "Протяженность по трассе, m"
+    const w = cells.find(c => /^Протя/i.test(c.t)); if (w) { const v = cells.filter(c => Math.abs(c.x - w.x) < 2 * w.h && c.y < w.y && /^\d{3,6}$/.test(c.t)).sort((a, c) => c.y - a.y)[0]; if (v) route = +v.t / 1000; }
+    if (sp) b.spec.push(...sp.map(r => {
+      const m = r.t.find(t => !/^(ТУ|ГОСТ|РСТ|РБИД|ОФ[,.]|\d{2,4}тм)/i.test(t)) || r.t[0] || '', all = r.t.join(' '), type = typeOf(all), okgt = r.t.map(okgtOf).find(Boolean) || '', wire = wireOf(all);
+      const what = r.unit !== 'шт' && okgt ? 'okgt' : r.unit === 'шт' && type ? 'sup' : /^(км|м|кг)$/.test(r.unit) && wire ? 'wire' : 'item';
+      return { what, key: what === 'okgt' ? okgt : what === 'sup' ? type : what === 'wire' ? wire.mark : m, unit: r.unit, qty: r.qty, shunt: /шунт/i.test(all), marks: r.t.map(SH.markKey), src };
+    }));
+    else if (!g && !sec) b.spec.push(...findSpec(cells, src));
+    if (!g && !prof && !calc && !reg && !sp && !sec) b.sup.push(...findSupports(cells, src));
+    if (!calc && !reg && !prof) b.cross.push(...findCrossings(cells, src));
   }
-  return { book: bookOf(name, b.lines.join('\n')), facts: factsOf(b.lines), sup: b.sup, cross: b.cross, spec: b.spec, chars: b.lines.join('').length };
+  const blankSup = { pk: null, span: null, gab: null, rho: null, R: null, found: '' };
+  if (x.prof) b.sup = x.prof.sup.map(s => ({ ...blankSup, ...s, src: x.prof.src }));
+  else if (!b.sup.length) {
+    const seen = new Set();
+    for (const g of x.groups) for (const r of g.rows) if (typeU(r.type)) for (const num of r.nums) if (!seen.has(num)) { seen.add(num); b.sup.push({ ...blankSup, num, type: r.type, found: r.found, src: g.src }); }
+  }
+  if (x.reg || x.prof || x.calc) b.cross.push(...joinCross(x));
+  const book = bookOf(name, b.lines.join('\n')), facts = factsOf(b.lines);
+  if (/^ЭВОЛС|^ОФ/.test(book)) facts.wire = null; // bu kitoblarda faqat shunt provodi uchraydi
+  const main = b.spec.filter(s => s.what === 'wire' && !s.shunt && s.unit === 'км').sort((a, c) => c.qty - a.qty)[0]; if (main) facts.wire = main.key;
+  facts.L ??= route;
+  return { book, facts, sup: b.sup, cross: b.cross, spec: b.spec, x, chars: b.lines.join('').length };
 }
+
+/** Kesishmalar ro'yxati: profil (yoki vedomost) piketlari, ustiga hisob jadvalidagi gabarit qo'yiladi. */
+function joinCross(x) {
+  const S = x.prof?.sup.filter(s => s.pk != null) || [], base = x.prof?.cross.length ? x.prof : x.reg, src = base?.src || x.calc?.src, out = [];
+  const place = c => { const i = S.findIndex((s, i) => S[i + 1] && c.pk >= s.pk && c.pk <= S[i + 1].pk); return i < 0 ? {} : { from: S[i].num, to: S[i + 1].num, dist: Math.min(c.pk - S[i].pk, S[i + 1].pk - c.pk) }; };
+  const row = (c, e = {}) => ({ name: c.name, kind: c.kind === 'cable' ? 'cable' : c.kind, from: '', to: '', gab: null, dist: null, ang: null, U2: c.U2, pk: c.pk ?? null, src, ...place(c), ...e });
+  for (const c of base?.list || base?.cross || []) {
+    const r = x.reg?.list.find(q => SH.sameKind(q.kind, c.kind) && Math.abs(q.pk - c.pk) <= 5); // vedomostda nomi to'liqroq
+    out.push(row({ ...c, name: r?.name || c.name, kind: r?.kind || c.kind }));
+  }
+  // faqat vedomostda bori (profilda siljigan piket emas) ham qo'shiladi
+  if (x.prof?.cross.length) for (const r of x.reg?.list || []) if (r.kind && !x.prof.cross.some(c => SH.sameKind(r.kind, c.kind) && Math.abs(r.pk - c.pk) < (r.kind === 'vl' && r.U2 === c.U2 ? 300 : 7))) out.push(row(r));
+  out.sort((a, b) => a.pk - b.pk);
+  for (const c of x.calc?.rows || []) {
+    const t = x.prof?.trans.find(t => t.n === c.n), l = t && t.pb - t.pa;
+    const hit = t && near2(out.filter(o => o.gab == null && SH.sameKind(o.kind, c.kind) && o.pk != null), o => Math.min(Math.abs(t.pa + c.x - o.pk), Math.abs(t.pb - c.x - o.pk)));
+    c.pk = hit && hit.d <= 8 ? hit.o.pk : null;
+    if (c.pk != null) { c.U2p = hit.o.U2; Object.assign(hit.o, { gab: c.gab, req: c.req, n: c.n }); }
+    else out.push(row(c, { gab: c.gab, req: c.req, n: c.n, pk: null, src: x.calc.src, ...(t ? { from: t.a, to: t.b, dist: Math.min(c.x, l - c.x) } : {}) }));
+  }
+  return out;
+}
+const near2 = (l, f) => l.reduce((a, o) => { const d = f(o); return !a || d < a.d ? { o, d } : a; }, null);
 const ANY = [SUP, CRS, SPEC].flatMap(o => Object.values(o)).filter(re => re !== SUP.R && re !== SUP.pk && re !== SPEC.unit && re !== CRS.gab);

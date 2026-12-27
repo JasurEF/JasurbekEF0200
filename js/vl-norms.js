@@ -13,12 +13,13 @@ export const CROSS = {
   comm: ['Aloqa liniyasi', /связ|(?<![А-Я])ЛС(?![А-Я])|телефон|ЛПВ|aloqa/i, v(3, 4, '2.5.130, 2.5.24-jadval')],
   pipeU: ['Yerosti quvuri', /подземн.{0,30}(газо|нефте|трубо|водо)|(газо|нефте|трубо|водо)\S*.{0,30}подземн/i, null],
   pipe: ['Yerusti quvuri', /газопр|нефтепр|трубопр|водопр|теплотр|quvur|канатн/i, v(4, 5, '2.5.164, 2.5.32-jadval')],
+  cable: ['Yerosti kabeli', /кабел|kabel/i, null],
   riverN: ['Suv, kema yurmaydigan', /река|р\.|канал|арык|арык|сай|озер|водоем|kanal|daryo|soy|несудох/i, v(3, 4, '2.5.153, 2.5.30-jadval')],
   river: ['Suv, kema yuradigan', /(?<!не)судоход/i, v(6, 7, '2.5.153, 2.5.30-jadval')],
   tram: ['Tramvay', /трамв|tramvay/i, v(9.5, 10.5, '2.5.149, 2.5.29-jadval')],
   troll: ['Trolleybus', /троллейб|trolley/i, v(11, 12, '2.5.149, 2.5.29-jadval')],
 };
-export const kindOf = t => (['railE', 'rail', 'tram', 'troll', 'road', 'river', 'pipeU', 'pipe', 'comm', 'vl', 'riverN'].find(k => CROSS[k][1].test(t))) || '';
+export const kindOf = t => (['railE', 'rail', 'tram', 'troll', 'road', 'river', 'pipeU', 'pipe', 'comm', 'vl', 'cable', 'riverN'].find(k => CROSS[k][1].test(t))) || '';
 
 // 2.5.21-jadval: ustunlar kesishgan joydan eng yaqin tayanchgacha 30, 50, 70, 100, 120, 150 m
 const D = [30, 50, 70, 100, 120, 150];

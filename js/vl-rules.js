@@ -1,5 +1,7 @@
 import { GROUND, CROSS, minVL, minR, MAXSPAN, CORONA } from './vl-norms.js';
 import { BOOKS, wireOf, isAnchor, typeU } from './vl-extract.js';
+import { typeKey } from './vl-sheets.js';
+import { books } from './vl-books.js';
 
 const f = (v, d = 2) => String(+(+v).toFixed(d)).replace('.', ',');
 const LAB = { U: 'Kuchlanish', wire: 'Provod markasi', okgt: 'OKGT markasi', L: 'Liniya uzunligi', n: 'Tayanchlar soni', circuits: 'Zanjirlar soni' };
@@ -10,7 +12,7 @@ const count = l => { const c = {}; for (const x of l) if (x) c[x] = (c[x] || 0) 
 /** Kitoblardan olingan qiymat: eng ko'p uchragani. Qo'lda kiritilgani ustun. */
 export function auto(st) {
   const pick = k => { const c = {}; for (const b of st.files) { const v = fact(b, k); if (v != null && v !== '') c[v] = (c[v] || 0) + 1; } const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? (isNaN(e[0]) ? e[0] : +e[0]) : null; };
-  const o = {}; for (const k of ['U', 'wire', 'okgt', 'L', 'circuits', 'lim']) o[k] = st.opt[k] ?? pick(k);
+  const o = {}; for (const k of ['U', 'wire', 'okgt', 'L', 'circuits', 'lim', 'nOkgt']) o[k] = st.opt[k] ?? pick(k);
   return { split: 1, ice: 10, ...Object.fromEntries(Object.entries(st.opt).filter(e => e[1] != null)), ...o, circuits: o.circuits || 1 };
 }
 export const fact = (b, k) => k === 'n' ? (b.sup?.length ? new Set(b.sup.map(s => s.num)).size : b.facts?.n) ?? null : b.facts?.[k] ?? null;
@@ -30,22 +32,24 @@ export function check(st) {
   }
   const main = new Map(S.map(s => [s.num, s]));
   for (const b of files) if (b.book !== 'ЭВР' && b.sup.length && S.length) {
-    const bad = b.sup.filter(s => main.has(s.num) && main.get(s.num).type !== s.type), no = S.filter(s => !b.sup.some(q => q.num === s.num)), extra = b.sup.filter(s => !main.has(s.num));
+    const bad = b.sup.filter(s => main.has(s.num) && typeKey(main.get(s.num).type) !== typeKey(s.type)), no = S.filter(s => !b.sup.some(q => q.num === s.num)), extra = b.sup.filter(s => !main.has(s.num));
     if (bad.length) add('error', '', `Tayanch turi ${b.book} kitobida boshqacha`, bad.slice(0, 15).map(s => `№${s.num}: ${main.get(s.num).type} / ${b.book} da ${s.type}`).join('; '));
     if (no.length) add('error', '', `${b.book} kitobida tayanch tushib qolgan`, 'ЭВР da bor, bu kitobda yo\'q: №' + no.map(s => s.num).slice(0, 40).join(', '));
     if (extra.length) add('error', '', `${b.book} kitobida ortiqcha tayanch`, 'ЭВР da yo\'q: №' + extra.map(s => s.num).slice(0, 40).join(', '));
   }
-  const cnt = count(S.map(s => s.type)), total = S.reduce((a, s, i) => a + (spanAt(S, i) || 0), 0) / 1000;
-  for (const b of files) if (b.spec.length) {
-    const sum = what => b.spec.filter(x => x.what === what).reduce((a, x) => (a[x.key] = (a[x.key] || 0) + x.qty, a), {});
+  const cnt = count(S.map(s => typeKey(s.type))), total = S.reduce((a, s, i) => a + (spanAt(S, i) || 0), 0) / 1000;
+  for (const b of files) if (b.spec.length && /\.С$/.test(b.book)) {
+    const sum = what => b.spec.filter(x => x.what === what).reduce((a, x) => (a[typeKey(x.key)] = (a[typeKey(x.key)] || 0) + x.qty, a), {});
     const sp = sum('sup');
     if (S.length) for (const t of new Set([...Object.keys(sp), ...(Object.keys(sp).length ? Object.keys(cnt) : [])])) if ((sp[t] || 0) !== (cnt[t] || 0)) add('error', '', `${b.book}: tayanchlar soni to'g'ri kelmaydi`, `${t}: ЭВР jadvalida ${cnt[t] || 0} ta, spetsifikatsiyada ${sp[t] || 0} ta.`);
-    for (const [what, k, name] of [['wire', 3 * o.circuits * (o.split || 1), 'provod'], ['okgt', 1, 'OKGT']]) {
-      const l = b.spec.filter(x => x.what === what && /^(км|м|km|m)$/.test(x.unit)); if (!l.length || !o.L) continue;
+    for (const [what, k, name] of [['wire', b.facts.perRoute ? 1 : 3 * o.circuits * (o.split || 1), 'provod'], ['okgt', o.nOkgt || 1, 'OKGT']]) {
+      const l = b.spec.filter(x => x.what === what && !x.shunt && /^(км|м|km|m)$/.test(x.unit)); if (!l.length || !o.L) continue;
       const q = l.reduce((a, x) => a + x.qty / (/^(м|m)$/.test(x.unit) ? 1000 : 1), 0), need = k * o.L;
-      if (q < need) add('error', '', `${b.book}: ${name} uzunligi yetmaydi`, `Spetsifikatsiyada ${f(q)} km, kamida ${f(need)} km kerak${what === 'wire' ? ` (3 faza × ${o.circuits} zanjir${o.split > 1 ? ' × ' + o.split + ' provod' : ''} × ${f(o.L, 3)} km)` : ' (liniya uzunligi)'}, salqilik va zaxirasiz.`);
+      if (q < need * .998) add(what === 'okgt' && q >= o.L ? 'warn' : 'error', '', `${b.book}: ${name} uzunligi yetmaydi`, `Spetsifikatsiyada ${f(q)} km, kamida ${f(need)} km kerak${what === 'wire' && b.facts.perRoute ? ' (trassa uzunligi)' : what === 'wire' ? ` (3 faza × ${o.circuits} zanjir${o.split > 1 ? ' × ' + o.split + ' provod' : ''} × ${f(o.L, 3)} km)` : k > 1 ? ` (${k} ta tros × ${f(o.L, 3)} km)` : ' (liniya uzunligi)'}, salqilik va zaxirasiz.${what === 'okgt' && k > 1 && q >= o.L ? ' Miqdor bitta tros uchun yozilgan bo\'lsa, buni izohda ko\'rsating.' : ''}`);
     }
   }
+
+  books(files, S, U, o.L, add);
 
   // 2. Umumiy talablar
   if (!U) add('info', '', 'Kuchlanish aniqlanmadi', 'Umumiy ma\'lumotda kuchlanishni tanlang, me\'yorlar shunga bog\'liq.');
@@ -61,7 +65,7 @@ export function check(st) {
   const seen = {}; for (const s of S) seen[s.num] = (seen[s.num] || 0) + 1;
   const dup = Object.keys(seen).filter(k => seen[k] > 1); if (dup.length) add('error', '2.5.14', 'Tayanch raqami takrorlangan', '№' + dup.join(', '), 's' + S.find(s => s.num === dup[0]).id);
   const ints = S.map(s => parseInt(s.num)).filter(n => n > 0); if (ints.length > 1) { const have = new Set(ints), gap = []; for (let n = Math.min(...ints); n < Math.max(...ints) && gap.length < 60; n++) if (!have.has(n)) gap.push(n); if (gap.length) add('warn', '2.5.14', 'Tayanch raqamlarida uzilish', 'Jadvalda yo\'q: №' + gap.join(', ')); }
-  if (S.length > 1 && o.L && S.slice(0, -1).every((s, i) => spanAt(S, i)) && Math.abs(total - o.L) > .01 * o.L) add('error', '', 'Oraliqlar yig\'indisi liniya uzunligiga teng emas', `Yig'indi ${f(total, 3)} km, liniya ${f(o.L, 3)} km.`);
+  if (S.length > 1 && o.L && S.slice(0, -1).every((s, i) => spanAt(S, i)) && (total > 1.01 * o.L || o.L - total > .01 * o.L + (S[0].pk > 0 || files.some(b => b.x?.prof) ? 2 * Math.max(...S.map((s, i) => spanAt(S, i) || 0)) / 1000 : 0))) add('error', '', 'Oraliqlar yig\'indisi liniya uzunligiga teng emas', `Yig'indi ${f(total, 3)} km, liniya ${f(o.L, 3)} km.`);
   S.forEach((s, i) => {
     const nx = S[i + 1], go = 's' + s.id, sp = spanAt(S, i), at = nx ? `№${s.num}–${nx.num}` : `№${s.num}`;
     if (!s.type) add('info', '', 'Tayanch turi yozilmagan', '№' + s.num, go);
@@ -79,6 +83,7 @@ export function check(st) {
   });
 
   // 4. Kesishmalar
+  const noGab = [];
   for (const x of X) {
     const go = 'x' + x.id, K = CROSS[x.kind], at = `${x.name || K?.[0] || 'Kesishma'}${x.from ? `, №${x.from}–${x.to}` : ''}`;
     if (!K || !U) { if (!K) add('info', '', 'Kesishma turi tanlanmagan', at, go); continue; }
@@ -91,9 +96,10 @@ export function check(st) {
       else add('info', '2.5.119, 2.5.21-jadval', 'Masofa me\'yorini hisoblash uchun ma\'lumot kam', `${at}. Oraliq uzunligi va eng yaqin tayanchgacha masofa kerak (yoki jadval chegarasidan tashqarida).`, go);
       if (x.kind === 'vl' && x.U2 > U) add('warn', '2.5.118', 'Pastroq kuchlanishli liniya yuqoridan o\'tmasligi kerak', `${at}. ${x.U2} kV liniya ${U} kV dan yuqorida bo'lishi kerak. Istisno: 120 mm² va undan katta provod, 220 kV gacha.`, go);
     }
+    if (x.kind === 'cable') continue;
     if (x.kind === 'pipeU') { if (U >= 110 && x.ang != null && x.ang < 60) add('warn', '2.5.166', 'Kesishish burchagi 60° dan kichik', `${at}: ${f(x.ang)}°. Yangi magistral gaz va neft quvurlari uchun kamida 60°.`, go); continue; }
     if (q) {
-      if (x.gab == null) add('info', q.ref, 'Gabarit ko\'rsatilmagan', `${at}. Kamida ${f(q.min)} m bo'lishi kerak.`, go);
+      if (x.gab == null) noGab.push([x, `${at}${x.pk != null ? `, ПК ${Math.floor(x.pk / 100)}+${String(Math.round(x.pk % 100)).padStart(2, '0')}` : ''} (kamida ${f(q.min)} m)`]);
       else if (x.gab < q.min) add('error', q.ref, 'Kesishmada gabarit yetmaydi', `${at}: ${f(x.gab)} m, kamida ${f(q.min)} m.`, go);
     }
     const mid = a && b && !(isAnchor(a.type) && isAnchor(b.type)), big = w && w.S >= 120;
@@ -103,6 +109,7 @@ export function check(st) {
     if (mid && !big && w && ['comm', 'pipe', 'river'].includes(x.kind)) add('error', { comm: '2.5.130', pipe: '2.5.162', river: '2.5.152' }[x.kind], 'Bu kesishmada ankerli tayanch kerak', `${at}: ${a.type}, ${b.type}. Oraliq tayanch faqat 120 mm² va undan katta provodda mumkin.`, go);
     if (w && w.S < 185 && ['road', 'rail', 'railE', 'comm', 'pipe', 'tram', 'troll'].includes(x.kind)) x._em = 1; else delete x._em;
   }
+  if (noGab.length) add('info', '2.5.119, 2.5.139, 2.5.144, 2.5.164', 'Gabarit ko\'rsatilmagan kesishmalar', noGab.map(g => g[1]).join('; ') + '.', 'x' + noGab[0][0].id);
   const em = X.filter(x => x._em); if (em.length) add('info', '2.5.130, 2.5.139, 2.5.144, 2.5.164', 'Provod uzilgan holatni ham tekshiring', `Kesim 185 mm² dan kichik, shuning uchun ${em.length} ta kesishmada qo'shni oraliqda provod uzilgan holat hisobi bo'lishi kerak.`);
   const r = { error: 0, warn: 1, info: 2 };
   return out.sort((a, b) => r[a.sev] - r[b.sev]);
