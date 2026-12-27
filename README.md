@@ -1,6 +1,12 @@
-# PUE tekshiruvchi
+# VL loyiha tekshiruvchi
 
-Elektr loyihasini PUE (ПУЭ) talablari bo'yicha dastlabki tekshiradigan veb-dastur. PDF, DWG va DXF fayllar brauzerning o'zida o'qiladi, serverga yuborilmaydi.
+35–220 kV havo liniyasi loyihasini tekshiradigan veb-dastur (`index.html`). ЭВР, ЭВП, ЭВЛ, ЭВОЛС, ОФ kitoblari va ularning spetsifikatsiyalari (.С) PDF, DWG yoki DXF ko'rinishida yuklanadi. Fayllar brauzerning o'zida o'qiladi.
+
+- Kitoblararo moslik: kuchlanish, provod, OKGT, uzunlik, tayanchlar soni va turi, spetsifikatsiya miqdori.
+- O'zR PUE 2.5-bobi: yergacha gabarit (2.5.101, 2.5.108), kesishmalar (2.5.119–2.5.166), oraliq (2.5.39), provod kesimi (2.5.38, 2.5.41), yerga ulash (2.5.75), tros (2.5.62, 2.5.65), izolyatorlar (2.5.60).
+- Me'yorlar: `js/vl-norms.js`, qoidalar: `js/vl-rules.js`, jadvallarni o'qish: `js/vl-extract.js`.
+
+Bino ichki tarmog'i uchun birinchi versiya `ichki.html` da, quyida tasvirlangan.
 
 ## Ishga tushirish
 

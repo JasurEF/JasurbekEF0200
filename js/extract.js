@@ -4,7 +4,7 @@ import { SECTIONS, RATINGS } from './norms.js';
 const LAT = { A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х' };
 export const norm = t => String(t).replace(/[\u00a0\u2009\u202f\t]+/g, ' ').replace(/(\d),(\d)/g, '$1.$2')
   .replace(/(\d|\))\s*[xхXХ×*]\s*(?=[\d(])/g, '$1x').replace(/мм²|мм2|mm²|mm2|кв\.\s*мм/gi, ' ').replace(/ +/g, ' ').trim();
-const cyr = t => t.toUpperCase().replace(/[A-Z]/g, c => LAT[c] || c);
+export const cyr = t => t.toUpperCase().replace(/[A-Z]/g, c => LAT[c] || c);
 
 const BRAND = /(АПВПУ?Г|АПВБ|ААБЛ|ААШВ|АСБ|АВВГ|АВБ|АПВ|АVVG|СИП|SIР|ПВВНГ|ПВВГ|ПВБ|ВВГ|ВБ[БШ]|ВБ|VVG|ППГ|КППГ|КВВГ|КГ|NYМ|NYY|ПВС|ПУГ?В|РUGV|РV[13]|ПВ ?-?[1-4]|ПРППМ|ШВВП|Н0[57])/;
 const SIZE = /(\d+)x?\s?\((\d)x(\d+(?:\.\d+)?)((?:\s?\+\s?(?:\dx)?\d+(?:\.\d+)?)*)\)|(\d)x(\d+(?:\.\d+)?)((?:\s?\+\s?(?:\dx)?\d+(?:\.\d+)?)*)/g;

@@ -28,6 +28,7 @@ function readDxf(buf) {
       if (!(k === 'ATTRIB' && n(70) & 1)) put({ t: uni(g[1] || ''), x: n(al ? 11 : 10), y: n(al ? 21 : 20), h: n(40) || 1, r: n(50), c: al ? n(72) : 0 });
     } else if (k === 'MTEXT') put({ t: mtext((e.g3 || '') + (g[1] || '')), x: n(10), y: n(20), h: n(40) || 1, r: g[11] !== undefined ? Math.atan2(n(21), n(11)) * 180 / Math.PI : n(50), m: n(71) || 1 });
     else if (k === 'INSERT') put({ ref: (g[2] || '').toUpperCase(), x: n(10), y: n(20), sx: +(g[41] ?? 1), sy: +(g[42] ?? 1), r: n(50) });
+    else if (k === 'ACAD_TABLE') put({ ref: (g[2] || '').toUpperCase(), x: n(10), y: n(20), sx: 1, sy: 1, r: 0 }); // jadval matni anonim blokda
     e = null;
   };
   for (let i = 0; i + 1 < ln.length; i += 2) {
@@ -56,6 +57,7 @@ async function readDwg(buf) {
     if (e.type === 'MTEXT') return [{ t: mtext(e.text || ''), x: e.insertionPoint.x, y: e.insertionPoint.y, h: e.textHeight || 1, r: e.direction ? Math.atan2(e.direction.y, e.direction.x) * D : 0, m: e.attachmentPoint || 1 }];
     if (e.type === 'INSERT') return [{ ref: (e.name || '').toUpperCase(), x: e.insertionPoint.x, y: e.insertionPoint.y, sx: e.xScale || 1, sy: e.yScale || 1, r: (e.rotation || 0) * D },
       ...(e.attribs || []).filter(a => !(a.flags & 1)).map(a => txt(typeof a.text === 'object' ? a.text : a))];
+    if (e.type === 'ACAD_TABLE' && e.name) return [{ ref: e.name.toUpperCase(), x: e.startPoint?.x || 0, y: e.startPoint?.y || 0, sx: 1, sy: 1, r: 0 }];
     return [];
   });
   const blocks = {}, spaces = [];
