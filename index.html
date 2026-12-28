@@ -62,6 +62,9 @@
   </section>
 </main>
 <div id="toast" role="status"></div>
+<script>
+if (location.protocol === 'file:' || !('noModule' in document.createElement('script'))) document.body.insertAdjacentHTML('afterbegin', '<p style="margin:0;padding:18px;background:#c01f1f;color:#fff;font:700 17px sans-serif">' + (location.protocol === 'file:' ? 'Dastur bu usulda ishlamaydi. Shu papkadagi «ochish» (ochish.bat) faylini ikki marta bosing.' : 'Bu brauzer eski. Dasturni Chrome yoki Edge da oching: ' + location.href) + '</p>');
+</script>
 <script type="module" src="js/vl.js"></script>
 </body>
 </html>
