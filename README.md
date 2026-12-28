@@ -16,7 +16,7 @@ Bino ichki tarmog'i uchun birinchi versiya `ichki.html` da, quyida tasvirlangan.
 node serve.mjs
 ```
 
-So'ng brauzerda http://localhost:8080 ochiladi. Istalgan statik hostingga ham shu papkani o'zgartirmasdan joylash mumkin.
+So'ng brauzerda http://localhost:8080 ochiladi. Windows da: `ochish.bat` dasturni ochadi, `yangila.bat` papkani GitHub dagi oxirgi versiyaga yangilaydi. Istalgan statik hostingga ham shu papkani o'zgartirmasdan joylash mumkin.
 
 ## Nimani tekshiradi
 
