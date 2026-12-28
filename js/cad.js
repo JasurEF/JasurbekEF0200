@@ -45,8 +45,8 @@ function readDxf(buf) {
 
 let lib;
 async function readDwg(buf) {
-  const { LibreDwg, Dwg_File_Type } = await import('../vendor/libredwg/dist/libredwg-web.js');
-  lib ||= await LibreDwg.create();
+  const { LibreDwg, Dwg_File_Type, createModule } = await import('../vendor/libredwg/dist/libredwg-web.js');
+  lib ||= globalThis.vlWasm ? LibreDwg.createByWasmInstance(await createModule({ wasmBinary: await globalThis.vlWasm() })) : await LibreDwg.create();
   const ptr = lib.dwg_read_data(buf, Dwg_File_Type.DWG);
   if (!ptr) throw Error('DWG fayl o\'qilmadi. AutoCAD\'da DXF qilib saqlab, qayta yuklang.');
   let db; try { db = lib.convert(ptr); } finally { lib.dwg_free(ptr); }

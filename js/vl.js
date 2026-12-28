@@ -113,7 +113,7 @@ async function load(files) {
   for (const f of files) {
     let b;
     try {
-      const pages = await readFile(f, m => $('msg').textContent = `${f.name}: ${m}`);
+      const pages = await alive(on => readFile(f, m => { on(); $('msg').textContent = `${f.name}: ${m}`; }));
       b = { name: f.name, ...readBook(f.name, pages) };
       const blank = pages.filter(p => p.items.length < 3).length;
       b.bad = b.chars < 20;
@@ -124,8 +124,18 @@ async function load(files) {
     st.files = st.files.filter(x => x.name !== f.name).concat(b);
   }
   st.files.sort((a, b) => (BOOKS.indexOf(a.book) + 1 || 99) - (BOOKS.indexOf(b.book) + 1 || 99));
-  rebuild(); busy = false; sev = 'all'; draw();
+  busy = false; sev = 'all';
+  try { rebuild(); draw(); } catch (e) { return fail(e); }
+  const bad = st.files.filter(b => b.bad).length;
+  $('msg').textContent = `${st.files.length} ta kitob o'qildi${bad ? `, ${bad} tasi o'qilmadi (sababi «Kitoblar» jadvalida)` : ''}. Natija pastda.`;
+  $('sum').scrollIntoView({ block: 'start' });
 }
+/** 40 soniya siljish bo'lmasa, kutib qolmasdan xato beradi. */
+function alive(run) {
+  return new Promise((ok, no) => { let t; const on = () => { clearTimeout(t); t = setTimeout(() => no(Error("O'qish to'xtab qoldi. Chrome yoki Edge ning yangi versiyasida ochib ko'ring.")), 40000); }; on(); run(on).then(ok, no).finally(() => clearTimeout(t)); });
+}
+const fail = e => { busy = false; $('msg').textContent = `Dasturda xato: ${e?.message || e}. Shu yozuvni skrinshot qilib yuboring.`; };
+addEventListener('error', e => fail(e.error || e.message)); addEventListener('unhandledrejection', e => fail(e.reason));
 
 const matText = () => { const R = recount(st.files, auto(st).res); return R ? ['', `MATERIALLAR HISOBI (${R.book} bilan)`, ...R.rows.map(r => `[${MST[r.st]}] ${r.mark}: ${parts(r).join(' + ')} = ${show(r.need)}, zaxira bilan ${show(r.want)}; yozilgan: ${r.have == null ? (r.st === 'kit' ? 'fundament komplektida' : "yo'q") : show(r.have)}`)] : []; };
 function report() {

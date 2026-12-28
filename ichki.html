@@ -60,7 +60,8 @@
 </main>
 <div id="toast" role="status"></div>
 <script>
-if (location.protocol === 'file:' || !('noModule' in document.createElement('script'))) document.body.insertAdjacentHTML('afterbegin', '<p style="margin:0;padding:18px;background:#c01f1f;color:#fff;font:700 17px sans-serif">' + (location.protocol === 'file:' ? 'Dastur bu usulda ishlamaydi. Shu papkadagi «ochish» (ochish.bat) faylini ikki marta bosing.' : 'Bu brauzer eski. Dasturni Chrome yoki Edge da oching: ' + location.href) + '</p>');
+if (!('noModule' in document.createElement('script'))) document.body.insertAdjacentHTML('afterbegin', '<p style="margin:0;padding:18px;background:#c01f1f;color:#fff;font:700 17px sans-serif">Bu brauzer eski. Dasturni Chrome yoki Edge da oching: ' + location.href + '</p>');
+else if (location.protocol === 'file:') document.write('<script src="js/oflayn.js"><\/script>');
 </script>
 <script type="module" src="js/app.js"></script>
 </body>
