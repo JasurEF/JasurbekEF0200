@@ -113,22 +113,26 @@ export function findSpec(cells, src) {
 
 export function readBook(name, pages) {
   const b = { lines: [], sup: [], cross: [], spec: [] }, x = { groups: [], sections: [], items: [], sheets: [], blank: [], reg: null, calc: null, prof: null, over: null, asm: [], use: [], foot: [], index: [], portals: 0, tot: [], supTot: null };
+  const profs = [], overs = [], calcs = []; x.noProf = []; x.list = pages.map(p => ({ src: `${name}, ${p.name}`, ...SH.stamp(toCells(p.items)) })); x.num = SH.numbering(x.list);
   let route = null;
-  for (const p of pages) {
+  for (const [pi, p] of pages.entries()) {
     const cells = toCells(p.items), src = `${name}, ${p.name}`;
     b.lines.push(...cells.map(c => c.t));
     const calc = SH.calc(cells), prof = SH.profile(cells, typeOf), reg = SH.register(cells), g = SH.groups(cells, typeOf), sec = SH.sections(cells), sp = SH.spec(cells), bl = SH.blank(cells, p.H);
     if (bl) x.blank.push({ src, t: bl });
-    if (calc) x.calc = { ...calc, src };
-    if (prof && calc) x.over = { ...prof, src };
-    else if (prof && prof.sup.length > (x.prof?.sup.length || 0)) x.prof = { ...prof, src };
+    if (calc) calcs.push({ ...calc, src });
+    // varaq turini shtampdagi nom belgilaydi; shtamp o'qilmasa, ichidagi ma'lumotga qaraladi
+    const st = x.list[pi], kind = SH.kindBy(st.title);
+    if (prof) (kind === 'over' || (kind !== 'prof' && calc) ? overs : profs).push({ ...prof, src });
+    else if (kind === 'prof' || kind === 'over' || (!st.title && !calc && !reg && !g && SH.likeProfile(cells))) x.noProf.push(src);
     if (reg) { x.reg ||= { list: [], pairs: [], types: [], src }; for (const k of ['list', 'pairs', 'types']) x.reg[k].push(...reg[k]); }
     if (g) { x.groups.push({ ...g, src }); x.use.push(...SH.usage(cells, g)); x.portals = Math.max(x.portals, g.portals); if (g.mount) x.tot.push(...SH.totals(cells)); else if (/опор и фунд/i.test(g.title)) x.supTot = SH.supTotal(cells); }
-    const no = SH.stampNo(cells), a = SH.assembly(cells), ft = SH.footing(cells, typeOf);
+    const no = st.no ?? null, a = SH.assembly(cells), ft = SH.footing(cells, typeOf);
     if (a) x.asm.push({ sheet: no, src, title: SH.hangTitle(cells), items: a, dims: SH.dims(cells) });
     else if (sp && cells.some(c => /портал/i.test(c.t))) x.asm.push({ sheet: no, src, portal: true, items: sp.filter(r => r.unit === 'шт').map(r => ({ mark: r.t.find(t => !/^(ТУ|ГОСТ)/.test(t)) || r.t[0], name: '', qty: r.qty })), dims: {} });
     if (ft) x.foot.push({ ...ft, sheet: no, src });
     x.index.push(...SH.index(cells));
+    st.kind = kind; st.read = [prof && (overs.some(o => o.src === src) ? 'over' : 'prof'), calc && 'calc', reg && 'reg', (g || sec) && 'table', sp && 'spec', (a || ft) && 'asm'].filter(Boolean);
     if (sec) x.sections.push({ ...sec, src });
     x.items.push(...SH.items(cells).map(i => ({ ...i, src }))); x.sheets.push(...SH.sheetList(cells).map(i => ({ ...i, src })));
     // trassa uzunligi: "Протяженность по трассе, m"
@@ -142,14 +146,16 @@ export function readBook(name, pages) {
     if (!g && !prof && !calc && !reg && !sp && !sec) b.sup.push(...findSupports(cells, src));
     if (!calc && !reg && !prof) b.cross.push(...findCrossings(cells, src));
   }
+  x.calc = SH.mergeCalcs(calcs); x.prof = profs.length ? SH.mergeProfiles(profs) : null;
+  if (overs.length) x.over = { trans: overs.flatMap(o => o.trans), src: overs[0].src, srcs: overs.map(o => o.src) };
   const blankSup = { pk: null, span: null, gab: null, rho: null, R: null, found: '' };
-  if (x.prof) b.sup = x.prof.sup.map(s => ({ ...blankSup, ...s, src: x.prof.src }));
+  if (x.prof) b.sup = x.prof.sup.map(s => ({ ...blankSup, ...s }));
   else if (!b.sup.length) {
     const seen = new Set();
     for (const g of x.groups) for (const r of g.rows) if (typeU(r.type)) for (const num of r.nums) if (!seen.has(num)) { seen.add(num); b.sup.push({ ...blankSup, num, type: r.type, found: r.found, src: g.src }); }
   }
   if (x.reg || x.prof || x.calc) b.cross.push(...joinCross(x));
-  const book = bookOf(name, b.lines.join('\n')), facts = factsOf(b.lines);
+  const book = bookOf(name, x.list.map(s => s.code || '').join('\n')) || bookOf('', b.lines.join('\n')), facts = factsOf(b.lines);
   if (/^ЭВОЛС|^ОФ/.test(book)) facts.wire = null; // bu kitoblarda faqat shunt provodi uchraydi
   const main = b.spec.filter(s => s.what === 'wire' && !s.shunt && s.unit === 'км').sort((a, c) => c.qty - a.qty)[0]; if (main) facts.wire = main.key;
   facts.L ??= route;

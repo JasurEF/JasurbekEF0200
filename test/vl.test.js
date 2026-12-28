@@ -49,3 +49,17 @@ test('ЭВП boshqa liniyalar haqida: asosiy sonlar bilan solishtirilmaydi', () 
   const r = check({ opt: {}, files, sup: sup.map((s, i) => ({ id: i, terr: 'n', ...s })), cross: [] });
   assert.deepEqual(r.filter(x => x.sev === 'error' || x.sev === 'warn'), []); assert.ok(r.some(x => x.title === 'ЭВП hali tekshirilmaydi'));
 });
+// Shtamp joylashuvi: o'lchamlar matn balandligiga (10) nisbatan
+const stampItems = (code, no, title, sub = 'М 1:1000', of = '') => [[540, 95, code], [560, 24, 'Стадия'], [610, 24, 'Лист'], [660, 24, 'Листов'], [565, 0, 'РП'], [610, 0, String(no)], ...(of ? [[660, 0, of]] : []), [400, 20, 'ВЛ 110 kV "Т-1,2".'], [410, -8, 'Расстановка опор'], [380, -32, title], [430, -46, sub], [560, -32, '"TASHKILOT" AJ']].map(([x, y, t]) => ({ t, x, y, w: t.length * 5, h: 10, r: 0 }));
+const profItems = (S, no, title) => [...stampItems('18-25-ЭВР', no, title), ...S.flatMap(([n, type, pk], i) => [{ t: '№' + n, x: 100 + i * 300, y: 900, w: 30, h: 10, r: 0 }, { t: type, x: 100 + i * 300, y: 885, w: 30, h: 10, r: 0 }, { t: `ПК ${Math.floor(pk / 100)}+${String(pk % 100).padStart(2, '0')}`, x: 97 + i * 300, y: 500, w: 30, h: 10, r: 90 }])];
+test('varaqlar shtampdan taniladi, bir necha varaqdagi profil yig\'iladi', () => {
+  const pages = [{ name: '1-bet', items: stampItems('18-25-ЭВР', 1, 'Заглавный лист', '', '5') }, { name: '2-bet', items: stampItems('18-25-ЭВР', 2, 'План трассы ВЛ 110 kV') },
+    { name: '3-bet', items: profItems([[1, 'У110-2', 0], [2, 'ПБ110-6', 200], [3, 'ПБ110-6', 400]], 3, 'Продольный профиль ВЛ 110 kV.') },
+    { name: '4-bet', items: profItems([[3, 'ПБ110-6', 400], [4, 'ПБ110-6', 610], [5, 'У110-2', 800]], 4, 'Продольный профиль ВЛ 110 kV.') },
+    { name: '5-bet', items: stampItems('18-25-ЭВР', 6, 'Продольный профиль ВЛ 110 kV.') }];
+  const b = { name: 'a.pdf', ...V.readBook('a.pdf', pages) };
+  assert.equal(b.book, 'ЭВР'); assert.deepEqual(b.x.list.map(s => [s.no, s.kind]), [[1, ''], [2, ''], [3, 'prof'], [4, 'prof'], [6, 'prof']]);
+  assert.deepEqual(b.sup.map(s => [s.num, s.pk]), [['1', 0], ['2', 200], ['3', 400], ['4', 610], ['5', 800]]); assert.equal(b.x.prof.sheets.length, 2);
+  const t = run([b]).map(x => x.title + ' ' + x.text).join('\n');
+  assert.match(t, /shtampdagi varaq raqamlari mos emas.*yo'q: 5-varaq.*Листов 5/); assert.match(t, /profil varag'i o'qilmadi 6-varaq/);
+});

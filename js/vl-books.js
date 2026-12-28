@@ -1,7 +1,7 @@
 // Kitoblar ichidagi va oralaridagi nomuvofiqliklar (varaqlardan o'qilgan ma'lumot bo'yicha).
 import { typeKey, markKey, sameKind, hangKey } from './vl-sheets.js';
 import { CROSS, minVL } from './vl-norms.js';
-import { isAnchor, isCross } from './vl-extract.js';
+import { isAnchor, isCross, bookOf } from './vl-extract.js';
 
 const f = (v, d = 2) => String(+(+v).toFixed(d)).replace('.', ',');
 const P = v => `${Math.floor(v / 100)}+${String(Math.round(v % 100)).padStart(2, '0')}`;
@@ -14,6 +14,13 @@ export function books(files, S, U, L, add) {
 
   if (E) {
     const { prof, over, reg, calc } = E.x;
+    if (prof?.clash?.length) add('error', '', `${E.book}: tayanch piketi profil varaqlarida har xil`, prof.clash.map(c => `№${c.num}: ${pg(c.as)} da ${P(c.a)}, ${pg(c.bs)} da ${P(c.b)}`).join('; ') + '.');
+    if (prof?.other?.length) add('warn', '', `${E.book}: profil varag'i tekshirilmadi`, prof.other.map(o => `${pg(o.src)} (№${o.a}–${o.b})`).join(', ') + ": tayanch raqamlari bir xil, piketlari boshqa. Boshqa liniya bo'lsa, uning kitobini alohida yuklab tekshiring.");
+    if (E.x.noProf?.length) add('warn', '', `${E.book}: profil varag'i o'qilmadi`, `${E.x.noProf.map(q => { const s = E.x.list?.find(s => s.src === q); return s?.no ? `${s.no}-varaq (${pg(q)})` : pg(q); }).join(', ')}: bu profil, lekin tayanch raqami va shifri topilmadi. Bu varaqlar tekshirilmagan.`);
+    if (prof) {
+      const N = prof.sup.map(s => parseInt(s.num)).filter(v => v), gap = [...new Set(N)].sort((a, b) => a - b).flatMap((v, i, l) => i && v - l[i - 1] > 1 ? [v - l[i - 1] === 2 ? `№${v - 1}` : `№${l[i - 1] + 1}–${v - 1}`] : []);
+      if (gap.length) add('warn', '', `${E.book}: profilda tayanch raqamlari uzilgan`, `${gap.join(', ')} topilmadi. Profilda bo'lsa, dastur o'sha varaqni o'qiy olmagan, qo'lda tekshiring.`);
+    }
     if (prof && over) {
       const bad = prof.trans.filter(t => { const o = over.trans.find(q => q.n === t.n); return !o || o.a !== t.a || o.b !== t.b; });
       if (bad.length) add('error', '', `${E.book}: o'tishlar profilida tayanch raqami yoki piketi noto'g'ri`, `${pg(over.src)}: ${bad.map(t => `${t.n}-o'tish №${t.a}–${t.b} (ПК ${P(t.pa)} – ${P(t.pb)}) bo'lishi kerak`).join('; ')}. Asosiy profil bilan solishtiring.`);
@@ -90,6 +97,15 @@ export function books(files, S, U, L, add) {
     // fundament shifridagi "+4хПК-1А" yig'indisi
     const need = {}; for (const g of x.groups || []) for (const r of g.rows) for (const m of (r.found || '').matchAll(/\+ ?(\d+) ?[хx×] ?([А-ЯA-Z]+-?\d+\S*)/gi)) need[markKey(m[2])] = (need[markKey(m[2])] || 0) + m[1] * r.nums.length;
     for (const i of x.items || []) { const q = need[markKey(i.mark)]; if (q && q !== i.qty) add('error', '', `${b.book}: element soni xato`, `${i.mark}: tayanchlar bo'yicha ${q} ta, jamlamada ${i.qty} ta.`); }
+    if (x.list) {
+      const { max, of, dup, gap } = x.num, L = x.list, bad = [];
+      if (dup.length) bad.push(`takrorlangan: ${dup.map(n => `${n}-varaq (${L.filter(s => s.no === n).map(s => pg(s.src)).join(', ')})`).join(', ')}`);
+      if (gap.length) bad.push(`yo'q: ${gap.join(', ')}-varaq`);
+      if (of && of !== max) bad.push(`1-varaqda «Листов ${of}» yozilgan, oxirgi varaq raqami ${max}`);
+      if (bad.length) add('warn', '', `${b.book}: shtampdagi varaq raqamlari mos emas`, bad.join('; ') + '.');
+      const alien = L.filter(s => s.code && bookOf(s.code) && bookOf(s.code) !== b.book); if (alien.length && b.book) add('warn', '', `${b.book}: shtampda boshqa kitob belgisi`, alien.map(s => `${pg(s.src)}: ${s.code}`).join(', ') + '.');
+      const lost = L.filter(s => missed(s) && !['prof', 'over'].includes(s.kind) && !x.blank?.some(q => q.src === s.src)); if (lost.length) add('warn', '', `${b.book}: varaq o'qilmadi`, lost.map(s => `${s.no ? s.no + '-varaq' : pg(s.src)} «${s.title}»`).join('; ') + ". Shtampga ko'ra jadval bo'lishi kerak, lekin u topilmadi. Qo'lda tekshiring.");
+    }
     if (x.sheets?.length) add('info', '', `${b.book}: varaqlar ro'yxatida nomuvofiqlik`, x.sheets.map(s => `«${s.t}» ${s.n} varaq, ${s.w} л. yozilgan`).join('; ') + '.');
     if (x.blank?.length) add('info', '', `${b.book}: o'qib bo'lmagan betlar`, `${x.blank.map(p => `${pg(p.src)} («${p.t}»)`).join(', ')}. Jadval rasm qilib qo'yilgan, qo'lda tekshiring.`);
   }
@@ -109,6 +125,8 @@ export function books(files, S, U, L, add) {
 }
 
 const SKIP = /^(ГОСТ|ТУ|М\d|Ø|Сталь)/i;
+/** Shtamp nomiga ko'ra ma'lumot bo'lishi kerak edi, lekin o'qilmadi. */
+export const missed = s => !!s.kind && !s.read?.length;
 /** Spetsifikatsiyani qayta hisoblash: varaqdagi tarkib × shu varaqning loyihadagi soni. */
 /** Fundament komplektida keladi, spetsifikatsiyada alohida yozilmaydi. */
 const KIT = /оголов|анкерн\S* болт/i;
@@ -231,6 +249,7 @@ export function details(all, S, add, res) {
     if (b.book !== (E?.book || 'ЭВР') && !isCross(b) && b.sup?.length && S.length) done.push(`${b.sup.length} ta tayanch raqami va turi ЭВР bilan solishtirildi`);
     if (x.groups?.length) done.push(`tayanchlar ro'yxati va soni (${x.groups.reduce((a, g) => a + g.rows.length, 0)} guruh)`);
     if (x.sections?.length) done.push(`${x.sections.reduce((a, s) => a + s.rows.length, 0)} ta ankerli uchastka`);
+    if (x.prof) done.push(`bo'ylama profil ${x.prof.sheets?.length || 1} varaq: ${(x.prof.sheets || []).map(o => `${pg(o.src)} №${o.a}–${o.b}`).join(', ')}`);
     if (x.calc) done.push(`${x.calc.rows.length} ta gabarit hisobi`);
     if (x.reg) done.push(`${x.reg.list.length} ta kesishma piketi`);
     if (x.asm?.length) done.push(`${x.asm.length} ta varaq tarkibi (${x.asm.reduce((a, s) => a + s.items.length, 0)} qator)`);

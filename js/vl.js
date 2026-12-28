@@ -1,7 +1,7 @@
 import { readFile } from './read.js';
 import { readBook, BOOKS } from './vl-extract.js';
 import { check, auto, fact, FACTS, spanAt } from './vl-rules.js';
-import { recount, hangers, supports } from './vl-books.js';
+import { recount, hangers, supports, missed } from './vl-books.js';
 import { GROUND, CROSS } from './vl-norms.js';
 
 const $ = i => document.getElementById(i), KEY = 'vl-v1';
@@ -50,9 +50,12 @@ function drawTable(k) {
     return `<tr id="${id}" data-id="${r.id}" title="${esc(r.src)}"><td class="st"></td>${C.map(c => `<td>${Array.isArray(c[3]) ? sel(id + c[0], c[0], c[3], r[c[0]], c[1]) : `<input id="${id}${c[0]}" data-k="${c[0]}" aria-label="${esc(c[1])}" value="${esc(val(r, c))}">`}</td>`).join('')}<td><button type="button" data-del aria-label="O'chirish">✕</button></td></tr>`;
   }).join('') || `<tr><td class="empty" colspan="${C.length + 2}">${k === 'sup' ? 'Tayanchlar jadvali topilmadi. ЭВР kitobini yuklang yoki tayanchni qo\'lda qo\'shing.' : 'Kesishmalar jadvali topilmadi. Qo\'lda qo\'shishingiz mumkin.'}</td></tr>`}</tbody>`;
 }
+/** Shtamp bo'yicha varaqlar ro'yxati: raqami, nomi va o'qilgan-o'qilmagani. */
+const READ = { prof: "bo'ylama profil", over: "o'tishlar profili", calc: 'gabarit hisobi', reg: 'kesishmalar', table: 'jadval', spec: 'spetsifikatsiya', asm: 'tarkibi' };
+const sheets = b => { const L = b.x?.list; return !L?.length ? '' : `<details><summary>Varaqlar: ${L.length} ta</summary><ol class="sh">${L.map(s => `<li><b>${s.no ? s.no + '-varaq' : 'raqamsiz'}</b> ${esc(s.title || "shtamp topilmadi")} <small>(${esc(s.src.split(', ').pop())})</small> <i${missed(s) ? ' style="color:var(--err)"' : ''}>${s.read?.length ? 'o\'qildi: ' + s.read.map(r => READ[r]).join(', ') : missed(s) ? "o'qilmadi" : 'tekshirilmaydi'}</i></li>`).join('')}</ol></details>`; };
 function drawBooks() {
   const F = st.files;
-  $('books').innerHTML = F.length ? `<thead><tr><th>Kitob</th>${FACTS.map(x => `<th>${esc(x[1])}</th>`).join('')}<th>O'qilgan</th></tr></thead><tbody>${F.map((b, i) => `<tr data-i="${i}"><td>${sel('b' + i, 'book', [['', 'tanlang'], ...BOOKS.map(x => [x, x])], b.book, 'Kitob turi')}<small>${esc(b.name)}</small></td>${FACTS.map(([k]) => `<td data-f="${k}">${esc(show(fact(b, k))) || '–'}</td>`).join('')}<td><small${b.bad ? ' style="color:var(--err)"' : ''}>${esc(b.msg)}</small></td></tr>`).join('')}</tbody>` : '<tbody><tr><td class="empty">Kitob yuklanmagan.</td></tr></tbody>';
+  $('books').innerHTML = F.length ? `<thead><tr><th>Kitob</th>${FACTS.map(x => `<th>${esc(x[1])}</th>`).join('')}<th>O'qilgan</th></tr></thead><tbody>${F.map((b, i) => `<tr data-i="${i}"><td>${sel('b' + i, 'book', [['', 'tanlang'], ...BOOKS.map(x => [x, x])], b.book, 'Kitob turi')}<small>${esc(b.name)}</small></td>${FACTS.map(([k]) => `<td data-f="${k}">${esc(show(fact(b, k))) || '–'}</td>`).join('')}<td><small${b.bad ? ' style="color:var(--err)"' : ''}>${esc(b.msg)}</small>${sheets(b)}</td></tr>`).join('')}</tbody>` : '<tbody><tr><td class="empty">Kitob yuklanmagan.</td></tr></tbody>';
 }
 function drawOpt() {
   const a = auto(st);
@@ -117,7 +120,7 @@ async function load(files) {
       b = { name: f.name, ...readBook(f.name, pages) };
       const blank = pages.filter(p => p.items.length < 3).length;
       b.bad = b.chars < 20;
-      const x = b.x, more = [x.groups.length && `${x.groups.length} tayanchlar jadvali`, x.sections.length && `${x.sections.reduce((a, q) => a + q.rows.length, 0)} ankerli uchastka`, x.calc && `${x.calc.rows.length} gabarit hisobi`].filter(Boolean);
+      const x = b.x, more = [x.prof && `profil ${x.prof.sheets.length} varaq`, x.groups.length && `${x.groups.length} tayanchlar jadvali`, x.sections.length && `${x.sections.reduce((a, q) => a + q.rows.length, 0)} ankerli uchastka`, x.calc && `${x.calc.rows.length} gabarit hisobi`].filter(Boolean);
       b.msg = b.bad ? 'Matn topilmadi. Skaner yoki yozuvlari chiziqqa aylangan fayl, asl DWG/DXF ni yuklang.'
         : [`${b.sup.length} tayanch`, `${b.cross.length} kesishma`, `${b.spec.length} spetsifikatsiya qatori`, ...more].filter(t => !/^0 /.test(t)).join(', ') + (blank ? `. ${blank} betda matn yo'q` : '') || 'Jadval topilmadi';
     } catch (e) { b = { name: f.name, book: '', facts: {}, sup: [], cross: [], spec: [], bad: true, msg: e.message }; }

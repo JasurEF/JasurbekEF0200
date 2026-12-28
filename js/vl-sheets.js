@@ -172,11 +172,6 @@ export function blank(cells, H) {
   return F.filter(c => /^(Таблица|Ведомость|Схема|План|Спецификация)/i.test(c.t)).sort((a, b) => a.y - b.y)[0]?.t || 'matnsiz varaq';
 }
 
-/** Shtampdagi varaq raqami: "РП | 8". */
-export function stampNo(cells) {
-  const F = flat(cells), s = F.filter(c => /^(РП|Р|П)$/.test(c.t)).sort((a, b) => a.y - b.y)[0], v = s && F.filter(c => c.x > s.x && c.x < s.x + 8 * s.h && Math.abs(c.y - s.y) < .5 * s.h && /^\d+$/.test(c.t)).sort((a, b) => a.x - b.x)[0];
-  return v ? +v.t : null;
-}
 const DOC = /^(ТУ|ГОСТ|РСТ|РБИД|ОФ|на данном|-\/\/|\d{2,4}(тм|\.))/i;
 /** Varaqdagi "Поз. | Обозначение | Наименование | Кол." jadvali: bitta podveska yoki bitta tayanch tarkibi. */
 export function assembly(cells) {
@@ -249,4 +244,52 @@ export const hangTitle = cells => flat(cells).filter(c => /подвеска/i.te
 /** ОФ: "Количество опор" jamlamasidagi "Всего". */
 export function supTotal(cells) {
   const F = flat(cells), h = F.find(c => /^Всего$/i.test(c.t)), q = h && near(F.filter(o => o.x > h.x && Math.abs(o.y - h.y) < .6 * h.h && /^\d+$/.test(o.t)), o => o.x - h.x); return q ? +q.t : null;
+}
+
+/** Bir necha varaqqa bo'lingan profil bitta profilga yig'iladi. Boshqa liniya varag'i (raqami bir xil, piketi butunlay boshqa) qo'shilmaydi. */
+export function mergeProfiles(list) {
+  const L = [...list].sort((a, b) => b.sup.length - a.sup.length), used = [], other = [], clash = new Map(), M = new Map();
+  for (const p of L) {
+    const both = p.sup.filter(s => M.has(s.num) && s.pk != null && M.get(s.num).pk != null), bad = both.filter(s => Math.abs(s.pk - M.get(s.num).pk) > 1.5);
+    if (both.length > 1 && bad.length > both.length / 2) { other.push(p); continue; }
+    for (const s of bad) clash.set(s.num, { num: s.num, a: M.get(s.num).pk, as: M.get(s.num).src, b: s.pk, bs: p.src });
+    for (const s of p.sup) { const o = M.get(s.num); if (!o) M.set(s.num, { ...s, src: p.src }); else { o.pk ??= s.pk; o.span ??= s.span; } }
+    used.push(p);
+  }
+  if (!used.length) return null;
+  const first = p => Math.min(...p.sup.map(s => s.pk ?? Infinity)), O = used.sort((a, b) => first(a) - first(b)), sup = [...new Set(O.flatMap(p => p.sup.map(s => s.num)))].map(k => M.get(k));
+  const cross = []; for (const c of O.flatMap(p => p.cross.map(c => ({ ...c, src: p.src }))).sort((a, b) => a.pk - b.pk)) if (!cross.some(o => o.src !== c.src && o.kind === c.kind && o.U2 === c.U2 && Math.abs(o.pk - c.pk) <= 2)) cross.push(c);
+  const uniq = (l, k) => [...new Map(l.map(v => [v[k], v])).values()];
+  return { sup, cross, trans: uniq(O.flatMap(p => p.trans), 'n'), turns: uniq(O.flatMap(p => p.turns), 'num'), src: srcs(O), sheets: O.map(p => ({ src: p.src, a: p.sup[0].num, b: p.sup[p.sup.length - 1].num })), clash: [...clash.values()], other: other.map(p => ({ src: p.src, a: p.sup[0].num, b: p.sup[p.sup.length - 1].num })) };
+}
+const srcs = l => l[0].src.replace(/[^,]*$/, '') + ' ' + [...new Set(l.map(p => parseInt(p.src.split(', ').pop()) || p.src.split(', ').pop()))].sort((a, b) => a - b).join(', ') + (l.every(p => /-bet$/.test(p.src)) ? '-bet' : '');
+/** Bir necha varaqdagi gabarit hisoblari. */
+export const mergeCalcs = l => l.length ? { ...l[0], rows: l.flatMap(c => c.rows), inp: Object.assign({}, ...l.map(c => c.inp)), src: l.length > 1 ? srcs(l) : l[0].src } : null;
+/** Profilga o'xshaydi (piketlar ko'p), lekin tayanchlari o'qilmadi. */
+export const likeProfile = cells => cells.filter(c => c.a === 90 && pk(c.t) != null).length > 3 && cells.some(c => /профил|пикет|отметк[аи] земли/i.test(c.t));
+
+/** Asosiy yozuv (shtamp): kitob belgisi, varaq raqami, varaqlar soni va nomi. O'lchamlar bosqich ("РП") katagiga nisbatan. */
+export function stamp(cells) {
+  const F = flat(cells), at = F.filter(c => /^Стадия$/i.test(c.t));
+  for (const s of F.filter(c => /^(РП|РД|Р|П)$/.test(c.t)).sort((a, b) => a.y - b.y)) {
+    const h = s.h, X = c => (c.x - s.x) / h, Y = c => (c.y - s.y) / h;
+    if (at.length && !at.some(c => Math.abs(X(c)) < 2 && Y(c) > 0 && Y(c) < 4)) continue;
+    const v = near(F.filter(c => X(c) > 1.5 && X(c) < 7 && Math.abs(Y(c)) < .6 && /^\d+(\.\d+)?$/.test(c.t)), X), all = near(F.filter(c => X(c) >= 7 && X(c) < 13 && Math.abs(Y(c)) < .6 && /^\d+$/.test(c.t)), X);
+    const code = F.find(c => Y(c) > 5 && Y(c) < 14 && Math.abs(X(c) + 5) < 8 && /^(\S*[-\d.]*)?(ЭВ|ОФ)\S*$/.test(c.t.replace(/\s/g, '')));
+    const title = F.filter(c => X(c) > -22 && X(c) < -1.5 && Y(c) < -1.6 && Y(c) > -6.5 && /[А-Яа-я]{3}/.test(c.t) && !/^Формат/i.test(c.t) && c.h > .6 * h).sort((a, b) => b.y - a.y || a.x - b.x).filter((c, i, l) => Math.abs(X(c) - X(l[0])) < 6).map(c => c.t).join(' ');
+    if (v || title) return { no: v ? +v.t : null, of: all ? +all.t : null, code: code?.t || '', title };
+  }
+  return null;
+}
+
+/** Shtampdagi varaq nomi bo'yicha varaq turi: [tur, o'zbekcha nomi]. Tartib muhim: aniqrog'i oldin. */
+const KIND = [['over', "o'tishlar profili", /профил\S* .*переход|переход\S* .*профил/i], ['prof', "bo'ylama profil", /профил/i], ['reg', 'kesishmalar vedomosti', /ведомость.*пересеч/i], ['spec', 'spetsifikatsiya', /спецификаци/i], ['table', 'vedomost', /ведомость.*(опор|подвес|гасител|заземл|фундамент)/i], ['asm', 'varaq tarkibi', /комплектаци|установочн|монтажная схема/i]];
+export const kindBy = t => KIND.find(k => k[2].test(t || ''))?.[0] || '';
+export const kindName = k => KIND.find(q => q[0] === k)?.[1] || '';
+/** Shtamplar ketma-ketligi: ikki marta ustma-ust chizilgan raqam ("1" + "1" = 11) tuzatiladi, takror va tushib qolgan raqamlar topiladi. */
+export function numbering(list) {
+  const L = list.filter(s => s.no);
+  L.forEach((s, i) => { const m = String(s.no).match(/^(\d+)\1$/), a = L[i - 1]?.no, b = L[i + 1]?.no; if (m && (a == null || a === m[1] - 1) && (b == null || b === +m[1] + 1) && (a != null || b != null)) s.no = +m[1]; });
+  const N = L.map(s => s.no), max = Math.max(0, ...N), of = L.find(s => s.no === 1)?.of || null;
+  return { max, of, dup: [...new Set(N.filter((v, i) => N.indexOf(v) !== i))], gap: Array.from({ length: max }, (_, i) => i + 1).filter(v => !N.includes(v)) };
 }
