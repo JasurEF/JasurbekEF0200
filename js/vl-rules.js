@@ -1,5 +1,5 @@
 import { GROUND, CROSS, minVL, minR, MAXSPAN, CORONA } from './vl-norms.js';
-import { BOOKS, wireOf, isAnchor, typeU } from './vl-extract.js';
+import { BOOKS, isCross, wireOf, isAnchor, typeU } from './vl-extract.js';
 import { typeKey } from './vl-sheets.js';
 import { books, details, supports, RES } from './vl-books.js';
 
@@ -11,7 +11,7 @@ const count = l => { const c = {}; for (const x of l) if (x) c[x] = (c[x] || 0) 
 
 /** Kitoblardan olingan qiymat: eng ko'p uchragani. Qo'lda kiritilgani ustun. */
 export function auto(st) {
-  const pick = k => { const c = {}; for (const b of st.files) { const v = fact(b, k); if (v != null && v !== '') c[v] = (c[v] || 0) + 1; } const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? (isNaN(e[0]) ? e[0] : +e[0]) : null; };
+  const pick = k => { const c = {}; for (const b of st.files) { if (isCross(b) && st.files.some(q => !isCross(q))) continue; const v = fact(b, k); if (v != null && v !== '') c[v] = (c[v] || 0) + 1; } const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? (isNaN(e[0]) ? e[0] : +e[0]) : null; };
   const o = {}; for (const k of ['U', 'wire', 'okgt', 'L', 'circuits', 'lim', 'nOkgt']) o[k] = st.opt[k] ?? pick(k);
   return { split: 1, ice: 10, res: RES, ...Object.fromEntries(Object.entries(st.opt).filter(e => e[1] != null)), ...o, circuits: o.circuits || 1 };
 }
@@ -27,18 +27,18 @@ export function check(st) {
     if (miss.length) add('info', '', 'Hamma kitob yuklanmagan', 'Yetishmaydi: ' + miss.join(', ') + '. Solishtirish faqat yuklangan kitoblar bo\'yicha.');
   }
   for (const [k, lab] of FACTS) {
-    const v = files.map(b => [b, fact(b, k)]).filter(x => x[1] != null && x[1] !== '');
+    const v = files.filter(b => !isCross(b)).map(b => [b, fact(b, k)]).filter(x => x[1] != null && x[1] !== '');
     if (v.some(a => v.some(b => !same(k, a[1], b[1])))) add(k === 'circuits' || k === 'okgt' ? 'warn' : 'error', '', `${lab} kitoblarda har xil`, v.map(([b, x]) => `${b.book}: ${typeof x === 'number' ? f(x, 3) : x}`).join('; ') + '.');
   }
   const main = new Map(S.map(s => [s.num, s]));
-  for (const b of files) if (b.book !== 'ЭВР' && b.sup.length && S.length) {
+  for (const b of files) if (b.book !== 'ЭВР' && !isCross(b) && b.sup.length && S.length) {
     const bad = b.sup.filter(s => main.has(s.num) && typeKey(main.get(s.num).type) !== typeKey(s.type)), no = S.filter(s => !b.sup.some(q => q.num === s.num)), extra = b.sup.filter(s => !main.has(s.num));
     if (bad.length) add('error', '', `Tayanch turi ${b.book} kitobida boshqacha`, bad.slice(0, 15).map(s => `№${s.num}: ${main.get(s.num).type} / ${b.book} da ${s.type}`).join('; '));
     if (no.length) add('error', '', `${b.book} kitobida tayanch tushib qolgan`, 'ЭВР da bor, bu kitobda yo\'q: №' + no.map(s => s.num).slice(0, 40).join(', '));
     if (extra.length) add('error', '', `${b.book} kitobida ortiqcha tayanch`, 'ЭВР da yo\'q: №' + extra.map(s => s.num).slice(0, 40).join(', '));
   }
   const cnt = count(S.map(s => typeKey(s.type))), total = S.reduce((a, s, i) => a + (spanAt(S, i) || 0), 0) / 1000;
-  for (const b of files) if (b.spec.length && /\.С$/.test(b.book)) {
+  for (const b of files) if (b.spec.length && /\.С$/.test(b.book) && !isCross(b)) {
     const sum = what => b.spec.filter(x => x.what === what).reduce((a, x) => (a[typeKey(x.key)] = (a[typeKey(x.key)] || 0) + x.qty, a), {});
     const sp = sum('sup');
     if (S.length && supports(files, S)?.spec !== b.book) for (const t of new Set([...Object.keys(sp), ...(Object.keys(sp).length ? Object.keys(cnt) : [])])) if ((sp[t] || 0) !== (cnt[t] || 0)) add('error', '', `${b.book}: tayanchlar soni to'g'ri kelmaydi`, `${t}: ЭВР jadvalida ${cnt[t] || 0} ta, spetsifikatsiyada ${sp[t] || 0} ta.`);
@@ -51,6 +51,8 @@ export function check(st) {
 
   books(files, S, U, o.L, add);
   details(files, S, add, o.res);
+
+  if (files.some(isCross)) add('info', '', 'ЭВП hali tekshirilmaydi', "ЭВП va ЭВП.С o'qildi, lekin kesishmalar va qayta qurish materiallari uchun qoida hali yozilmagan. Ularni qo'lda tekshiring.");
 
   // 2. Umumiy talablar
   if (!U) add('info', '', 'Kuchlanish aniqlanmadi', 'Umumiy ma\'lumotda kuchlanishni tanlang, me\'yorlar shunga bog\'liq.');

@@ -42,3 +42,10 @@ test("PUE 2.5 qoidalari", () => {
   assert.deepEqual(go([{}, {}], x({ kind: 'road', name: 'а/д I категории' })), ['2.5.143']); assert.deepEqual(go([{}, {}], x({ kind: 'road', name: 'а/д III категории' })), []);
   assert.deepEqual(go([{ span: 280 }, {}], x({ kind: 'vl', U2: 10, dist: 60, gab: 3.5 })), ['2.5.119']); assert.deepEqual(go([{}, {}], x({ kind: 'comm' }), { wire: 'АС 95/16' }), ['2.5.130']);
 });
+
+test('ЭВП boshqa liniyalar haqida: asosiy sonlar bilan solishtirilmaydi', () => {
+  const sup = [{ num: '1', type: 'У220-3Т', pk: 0, span: 200 }, { num: '2', type: 'ПСБ220-1Т', pk: 200, span: null }], b = (book, o) => ({ name: book, book, facts: {}, sup: [], cross: [], spec: [], ...o });
+  const files = [b('ЭВР', { facts: { U: 220, wire: 'АС 240/32', L: .2, tros: true }, sup }), b('ЭВП', { facts: { U: 10, wire: 'АС 70/11' }, sup: [{ num: '7', type: 'П10-1' }] }), b('ЭВП.С', { spec: [{ what: 'wire', key: 'АС 70/11', unit: 'км', qty: .1, marks: [] }, { what: 'sup', key: 'П10-1', unit: 'шт', qty: 1, marks: [] }] })];
+  const r = check({ opt: {}, files, sup: sup.map((s, i) => ({ id: i, terr: 'n', ...s })), cross: [] });
+  assert.deepEqual(r.filter(x => x.sev === 'error' || x.sev === 'warn'), []); assert.ok(r.some(x => x.title === 'ЭВП hali tekshirilmaydi'));
+});

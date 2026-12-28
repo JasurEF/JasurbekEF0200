@@ -1,7 +1,7 @@
 // Kitoblar ichidagi va oralaridagi nomuvofiqliklar (varaqlardan o'qilgan ma'lumot bo'yicha).
 import { typeKey, markKey, sameKind, hangKey } from './vl-sheets.js';
 import { CROSS, minVL } from './vl-norms.js';
-import { isAnchor } from './vl-extract.js';
+import { isAnchor, isCross } from './vl-extract.js';
 
 const f = (v, d = 2) => String(+(+v).toFixed(d)).replace('.', ',');
 const P = v => `${Math.floor(v / 100)}+${String(Math.round(v % 100)).padStart(2, '0')}`;
@@ -95,7 +95,7 @@ export function books(files, S, U, L, add) {
   }
 
   // kitoblardagi jamlama va spetsifikatsiya
-  const specs = files.filter(b => /\.С$/.test(b.book) && b.spec.length);
+  const specs = files.filter(b => /\.С$/.test(b.book) && !isCross(b) && b.spec.length);
   for (const sp of specs) for (const b of files) {
     if (b === sp) continue;
     const bad = [];
@@ -114,10 +114,10 @@ const SKIP = /^(ГОСТ|ТУ|М\d|Ø|Сталь)/i;
 const KIT = /оголов|анкерн\S* болт/i;
 export const RES = 3; // zaxira, %
 export function recount(files, res = RES) {
-  const sp = files.find(b => b.book === 'ЭВЛ.С' && b.spec.length) || files.find(b => /\.С$/.test(b.book) && b.spec.length); if (!sp) return null;
+  const sp = files.find(b => b.book === 'ЭВЛ.С' && b.spec.length) || files.find(b => /\.С$/.test(b.book) && !isCross(b) && b.spec.length); if (!sp) return null;
   const portals = Math.max(0, ...files.map(b => b.x?.portals || 0)), need = new Map(), used = new Set();
   for (const b of files) {
-    if (b === sp || !b.x?.asm?.length) continue;
+    if (b === sp || isCross(b) || !b.x?.asm?.length) continue;
     // bitta tayanch guruhiga bir necha varaq tegishli bo'lsa (sxema va mahkamlash), takror element bir marta olinadi
     const by = {};
     for (const a of b.x.asm) {
@@ -140,7 +140,7 @@ export function recount(files, res = RES) {
 /** Girlyandalar: har varaq bo'yicha vedomostdagi soni va vedomost ostidagi yakun. */
 export function hangers(files) {
   return files.flatMap(b => {
-    const x = b.x; if (!x?.use?.length || !x.groups.some(g => g.mount)) return [];
+    const x = b.x; if (isCross(b) || !x?.use?.length || !x.groups.some(g => g.mount)) return [];
     const m = new Map(); for (const u of x.use) m.set(u.sheet, (m.get(u.sheet) || 0) + u.qty);
     const rows = [...m].sort((a, c) => a[0] - c[0]).map(([sheet, n]) => { const a = x.asm.find(a => a.sheet === sheet); return { book: b.book, sheet, n, name: a?.title || '', miss: !a }; });
     const left = [...(x.tot || [])]; // bir xil nomli podveskalarda soni teng bo'lgani olinadi
@@ -156,7 +156,7 @@ export function hangers(files) {
 /** Tayanchlar: ОФ vedomostidagi ro'yxat, uning yakuni, ЭВР profili va spetsifikatsiya. */
 export function supports(files, S) {
   const of = files.find(b => b.x?.groups?.some(g => !g.mount && g.rows.some(r => r.sheets?.length))); if (!of) return null;
-  const sp = files.find(b => b.book === 'ЭВЛ.С' && b.spec.length) || files.find(b => /\.С$/.test(b.book) && b.spec.length), m = new Map(), K = t => typeKey(markKey(t));
+  const sp = files.find(b => b.book === 'ЭВЛ.С' && b.spec.length) || files.find(b => /\.С$/.test(b.book) && !isCross(b) && b.spec.length), m = new Map(), K = t => typeKey(markKey(t));
   for (const r of of.x.groups.flatMap(g => g.mount || g.earth ? [] : g.rows)) { if (!r.type) continue; const k = K(r.type), e = m.get(k) || { type: r.type, nums: [], n: 0 }; e.nums.push(...r.text.split(/,\s*/)); e.n += r.nums.length; m.set(k, e); }
   if (sp) for (const s of sp.spec) if (s.what === 'sup' || /^СК\d+-ОКГТ/.test(s.key || '')) { const k = K(s.key); if (!m.has(k)) m.set(k, { type: s.key, nums: [], n: 0 }); }
   const sum = (l, k, q) => { const r = l.filter(k); return r.length ? r.reduce((a, c) => a + q(c), 0) : null; };
@@ -167,7 +167,8 @@ export function supports(files, S) {
   return { book: of.book, spec: sp?.book, rows, total: of.x.supTot };
 }
 
-export function details(files, S, add, res) {
+export function details(all, S, add, res) {
+  const files = all.filter(b => !isCross(b));
   const main = new Map(S.map(s => [s.num, s])), R = recount(files, res), E = files.find(b => b.x?.prof), at = r => Object.entries(r.by).map(([b, q]) => `${b} ${q}`).join(' + '), nm = r => r.mark + (r.name ? ` (${r.name.split(',')[0].slice(0, 48)})` : '');
   if (R) {
     const g = st => R.rows.filter(r => r.st === st);
@@ -227,7 +228,7 @@ export function details(files, S, add, res) {
 
     // nima tekshirilgani: jim o'tgan tekshiruv ham ko'rinsin
     const done = [];
-    if (b.book !== (E?.book || 'ЭВР') && b.sup?.length && S.length) done.push(`${b.sup.length} ta tayanch raqami va turi ЭВР bilan solishtirildi`);
+    if (b.book !== (E?.book || 'ЭВР') && !isCross(b) && b.sup?.length && S.length) done.push(`${b.sup.length} ta tayanch raqami va turi ЭВР bilan solishtirildi`);
     if (x.groups?.length) done.push(`tayanchlar ro'yxati va soni (${x.groups.reduce((a, g) => a + g.rows.length, 0)} guruh)`);
     if (x.sections?.length) done.push(`${x.sections.reduce((a, s) => a + s.rows.length, 0)} ta ankerli uchastka`);
     if (x.calc) done.push(`${x.calc.rows.length} ta gabarit hisobi`);

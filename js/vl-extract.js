@@ -3,7 +3,9 @@ import { norm, cyr, toCells } from './extract.js';
 import { kindOf } from './vl-norms.js';
 import * as SH from './vl-sheets.js';
 
-export const BOOKS = ['ЭВР', 'ЭВП', 'ЭВЛ', 'ЭВЛ.С', 'ЭВОЛС', 'ЭВОЛС.С', 'ОФ', 'ОФ.С'];
+/** Пересечения и переустройства: boshqa liniyalarning tayanch va materiallari, liniyaning o'z sonlari bilan solishtirilmaydi. */
+export const isCross = b => /^ЭВП/.test(b.book);
+export const BOOKS = ['ЭВР', 'ЭВП', 'ЭВП.С', 'ЭВЛ', 'ЭВЛ.С', 'ЭВОЛС', 'ЭВОЛС.С', 'ОФ', 'ОФ.С'];
 const N = '(?<![А-ЯA-Z])', E = '(?![А-Яа-яA-Za-z])';
 const CODE = new RegExp(`${N}(ЭВОЛС|ЭВЛ|ЭВР|ЭВП|ОФ)(?:[ ]?[.,_-][ ]?(С)${E})?${E}`, 'g');
 /** Kitob markasi: avval fayl nomidan, keyin burchak shtampidan (eng ko'p uchragani). */
