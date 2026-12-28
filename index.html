@@ -64,7 +64,8 @@
 <div id="toast" role="status"></div>
 <script>
 if (!('noModule' in document.createElement('script'))) document.body.insertAdjacentHTML('afterbegin', '<p style="margin:0;padding:18px;background:#c01f1f;color:#fff;font:700 17px sans-serif">Bu brauzer eski. Dasturni Chrome yoki Edge da oching: ' + location.href + '</p>');
-else if (location.protocol === 'file:') document.write('<script src="js/oflayn.js"><\/script>');
+else if (location.protocol === 'file:') document.write('<script src="js/oflayn.js" onerror="yoq()"><\/script>');
+function yoq() { document.body.insertAdjacentHTML('afterbegin', '<p style="margin:0;padding:18px;background:#c01f1f;color:#fff;font:700 17px sans-serif">Dastur ishga tushmadi: bu papkada js/oflayn.js fayli yo\'q. Papkani to\'liq yuklab oling yoki ochish.bat ni bosing.</p>'); }
 </script>
 <script type="module" src="js/vl.js"></script>
 </body>
