@@ -1,6 +1,7 @@
 import { readFile } from './read.js';
 import { readBook, BOOKS } from './vl-extract.js';
 import { check, auto, fact, FACTS, spanAt } from './vl-rules.js';
+import { split, known, sameProject, title } from './vl-project.js';
 import { recount, hangers, supports, missed } from './vl-books.js';
 import { GROUND, CROSS } from './vl-norms.js';
 
@@ -21,7 +22,13 @@ function sample() {
     cross: [crs({ id: 11, name: 'а/д II категории', kind: 'road', from: '2', to: '3', gab: 7.6 }), crs({ id: 12, name: 'ВЛ 10 кВ', kind: 'vl', from: '3', to: '4', gab: 3.4, dist: 60, U2: 10 }), crs({ id: 13, name: 'Канал', kind: 'riverN', from: '1', to: '2', gab: 6.2 })] };
 }
 let st = sample(), sev = 'all', undo = [], seq = 1000, busy = false;
-const empty = () => ({ demo: false, opt: {}, files: [], sup: [], cross: [] });
+const empty = (pr = null) => ({ demo: false, opt: {}, files: [], sup: [], cross: [], pr, rest: [] });
+/** Har loyiha alohida: st - ochiq turgani, st.rest - qolganlari. */
+const bare = ({ rest, ...p }) => p;
+const open = p => { const all = [...(st.demo || (!st.files.length && !st.sup.length) ? [] : [bare(st)]), ...(st.rest || [])].filter(q => q !== p); st = { ...p, rest: all }; };
+const prName = p => title(p.pr);
+function drawProjects() { const all = st.rest?.length ? [st, ...st.rest] : []; $('pr').innerHTML = all.length ? '<b>Loyihalar:</b> ' + all.map((p, i) => `<button type="button" data-p="${i - 1}" aria-pressed="${!i}">${esc(prName(p))} (${p.files.length})</button>`).join('') : ''; }
+
 
 const OPT = [['U', 'Kuchlanish, kV', [['', 'kitobdan'], [35, '35'], [110, '110'], [220, '220']]], ['wire', 'Provod', 't'], ['okgt', 'OKGT', 't'], ['L', 'Liniya uzunligi, km', 'n'],
   ['circuits', 'Zanjirlar soni', 'n'], ['split', 'Fazadagi provod soni', 'n'], ['ice', 'Muz devori, mm', 'n'], ['lim', 'Gabarit oraliq, m', 'n'], ['ang', 'Tros himoya burchagi, °', 'n'], ['nSup', 'Ushlab turuvchi girlyandada izolyator', 'n'], ['nTen', 'Tortuvchi girlyandada izolyator', 'n'], ['res', 'Material zaxirasi, %', 'n']];
@@ -55,7 +62,7 @@ const READ = { prof: "bo'ylama profil", over: "o'tishlar profili", calc: 'gabari
 const sheets = b => { const L = b.x?.list; return !L?.length ? '' : `<details><summary>Varaqlar: ${L.length} ta</summary><ol class="sh">${L.map(s => `<li><b>${s.no ? s.no + '-varaq' : 'raqamsiz'}</b> ${esc(s.title || "shtamp topilmadi")} <small>(${esc(s.src.split(', ').pop())})</small> <i${missed(s) ? ' style="color:var(--err)"' : ''}>${s.read?.length ? 'o\'qildi: ' + s.read.map(r => READ[r]).join(', ') : missed(s) ? "o'qilmadi" : 'tekshirilmaydi'}</i></li>`).join('')}</ol></details>`; };
 function drawBooks() {
   const F = st.files;
-  $('books').innerHTML = F.length ? `<thead><tr><th>Kitob</th>${FACTS.map(x => `<th>${esc(x[1])}</th>`).join('')}<th>O'qilgan</th></tr></thead><tbody>${F.map((b, i) => `<tr data-i="${i}"><td>${sel('b' + i, 'book', [['', 'tanlang'], ...BOOKS.map(x => [x, x])], b.book, 'Kitob turi')}<small>${esc(b.name)}</small></td>${FACTS.map(([k]) => `<td data-f="${k}">${esc(show(fact(b, k))) || '–'}</td>`).join('')}<td><small${b.bad ? ' style="color:var(--err)"' : ''}>${esc(b.msg)}</small>${sheets(b)}</td></tr>`).join('')}</tbody>` : '<tbody><tr><td class="empty">Kitob yuklanmagan.</td></tr></tbody>';
+  $('books').innerHTML = F.length ? `<thead><tr><th>Kitob</th>${FACTS.map(x => `<th>${esc(x[1])}</th>`).join('')}<th>O'qilgan</th></tr></thead><tbody>${F.map((b, i) => `<tr data-i="${i}"><td>${sel('b' + i, 'book', [['', 'tanlang'], ...BOOKS.map(x => [x, x])], b.book, 'Kitob turi')}<small>${esc(b.name)}</small>${st.demo ? '' : `${sel('p' + i, 'pr', [['', prName(st)], ...(st.rest || []).map((p, j) => [j, prName(p)]), ['new', 'Yangi loyihaga']], '', 'Loyiha')} <button type="button" data-rm aria-label="${esc(b.name)} ni olib tashlash">✕</button>`}</td>${FACTS.map(([k]) => `<td data-f="${k}">${esc(show(fact(b, k))) || '–'}</td>`).join('')}<td><small${b.bad ? ' style="color:var(--err)"' : ''}>${esc(b.msg)}</small>${sheets(b)}</td></tr>`).join('')}</tbody>` : '<tbody><tr><td class="empty">Kitob yuklanmagan.</td></tr></tbody>';
 }
 function drawOpt() {
   const a = auto(st);
@@ -96,7 +103,7 @@ function drawResults() {
 }
 function draw() {
   $('msg').textContent = st.demo ? 'Hozir namuna loyiha ko\'rsatilgan. Kitoblaringizni yuklasangiz, o\'rniga chiqadi.' : '';
-  drawBooks(); drawOpt(); drawTable('sup'); drawTable('cross'); drawResults();
+  drawProjects(); drawBooks(); drawOpt(); drawTable('sup'); drawTable('cross'); drawResults();
 }
 const keep = () => { undo.push(JSON.stringify(st)); if (undo.length > 20) undo.shift(); };
 function toast(t) { $('toast').textContent = t; $('toast').className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').className = '', 2500); }
@@ -109,10 +116,23 @@ function rebuild() {
   for (const b of has('sup').filter(b => b.book === 'ОФ')) for (const q of b.sup) { const s = st.sup.find(s => s.num === q.num); if (s && !s.found) s.found = q.found || ''; }
   st.cross = [...evr('cross').flatMap(b => b.cross.map(c => crs({ ...c, id: ++seq }))), ...st.cross.filter(c => c.manual)];
 }
+/** O'qilgan kitoblar o'z loyihasiga qo'yiladi, birinchi faylning loyihasi ochiladi. */
+function place(got) {
+  let first = null;
+  for (const g of split(got)) {
+    const cur = st.demo ? null : st, hit = [cur, ...(st.rest || [])].find(p => p && p.files.length && (known(g.pr) ? sameProject(p.pr || {}, g.pr) : !known(p.pr)));
+    if (!hit) open(empty(g.pr)); else if (hit !== cur) open(hit);
+    st.files = st.files.filter(x => !g.files.some(b => b.name === x.name)).concat(g.files);
+    st.pr = { code: st.pr?.code || g.pr.code, line: st.pr?.line || g.pr.line };
+    order(); rebuild(); if (g.files.includes(got[0])) first = st.pr;
+  }
+  const p = st.rest.find(p => p.pr === first); if (p) open(p);
+}
+const order = () => st.files.sort((a, b) => (BOOKS.indexOf(a.book) + 1 || 99) - (BOOKS.indexOf(b.book) + 1 || 99));
 async function load(files) {
   if (!files.length) return;
   if (busy) return toast('Avvalgi fayl hali o\'qilmoqda');
-  busy = true; keep(); if (st.demo) st = empty();
+  busy = true; keep(); const got = [];
   for (const f of files) {
     let b;
     try {
@@ -124,14 +144,13 @@ async function load(files) {
       b.msg = b.bad ? 'Matn topilmadi. Skaner yoki yozuvlari chiziqqa aylangan fayl, asl DWG/DXF ni yuklang.'
         : [`${b.sup.length} tayanch`, `${b.cross.length} kesishma`, `${b.spec.length} spetsifikatsiya qatori`, ...more].filter(t => !/^0 /.test(t)).join(', ') + (blank ? `. ${blank} betda matn yo'q` : '') || 'Jadval topilmadi';
     } catch (e) { b = { name: f.name, book: '', facts: {}, sup: [], cross: [], spec: [], bad: true, msg: e.message }; }
-    st.files = st.files.filter(x => x.name !== f.name).concat(b);
+    got.push(b);
   }
-  st.files.sort((a, b) => (BOOKS.indexOf(a.book) + 1 || 99) - (BOOKS.indexOf(b.book) + 1 || 99));
   busy = false; sev = 'all';
-  try { rebuild(); draw(); } catch (e) { return fail(e); }
-  const bad = st.files.filter(b => b.bad).length;
-  $('msg').textContent = `${st.files.length} ta kitob o'qildi${bad ? `, ${bad} tasi o'qilmadi (sababi «Kitoblar» jadvalida)` : ''}. Natija pastda.`;
-  $('sum').scrollIntoView({ block: 'start' });
+  try { place(got); draw(); } catch (e) { return fail(e); }
+  const bad = got.filter(b => b.bad).length;
+  $('msg').textContent = `${got.length} ta kitob o'qildi${bad ? `, ${bad} tasi o'qilmadi (sababi «Kitoblar» jadvalida)` : ''}. Natija pastda.${st.rest.length ? ` Ochiq loyiha: ${prName(st)}. Boshqa loyihalar aralashmaydi, tugmasi bilan ochiladi.` : ''}`;
+  $('msg').scrollIntoView({ block: 'start' });
 }
 /** 40 soniya siljish bo'lmasa, kutib qolmasdan xato beradi. */
 function alive(run) {
@@ -143,7 +162,7 @@ addEventListener('error', e => fail(e.error || e.message)); addEventListener('un
 const matText = () => { const R = recount(st.files, auto(st).res); return R ? ['', `MATERIALLAR HISOBI (${R.book} bilan)`, ...R.rows.map(r => `[${MST[r.st]}] ${r.mark}: ${parts(r).join(' + ')} = ${show(r.need)}, zaxira bilan ${show(r.want)}; yozilgan: ${r.have == null ? (r.st === 'kit' ? 'fundament komplektida' : "yo'q") : show(r.have)}`)] : []; };
 function report() {
   const all = check(st), d = new Date(), a = auto(st), p = n => String(n).padStart(2, 0);
-  return [`VL loyihasi tekshiruvi, ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`, st.demo ? 'NAMUNA MA\'LUMOTLAR' : 'Kitoblar: ' + (st.files.map(b => `${b.book || '?'} (${b.name})`).join(', ') || 'yo\'q'),
+  return [`VL loyihasi tekshiruvi, ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`, st.demo ? 'NAMUNA MA\'LUMOTLAR' : `Loyiha: ${prName(st)}\r\nKitoblar: ` + (st.files.map(b => `${b.book || '?'} (${b.name})`).join(', ') || 'yo\'q'),
     `${a.U || '?'} kV, ${a.wire || 'provod noma\'lum'}, ${show(a.L) || '?'} km, tayanchlar: ${st.sup.length}, kesishmalar: ${st.cross.length}`, '',
     ...all.map((x, i) => `${i + 1}. [${SEV[x.sev]}] ${x.title}. ${x.text}${x.ref ? ` (${pre(x.ref)}${x.ref})` : ''}`), ...matText(), '', 'Avtomatik dastlabki tekshiruv. Yakuniy xulosani mutaxassis beradi.'].join('\r\n');
 }
@@ -152,7 +171,16 @@ $('file').onchange = e => { load([...e.target.files]); e.target.value = ''; };
 for (const t of ['dragover', 'dragleave', 'drop']) addEventListener(t, e => { e.preventDefault(); $('drop').classList.toggle('on', t === 'dragover'); if (t === 'drop') load([...e.dataTransfer.files]); });
 $('filter').onclick = e => { if (e.target.dataset.f) { sev = e.target.dataset.f; drawResults(); } };
 $('list').onclick = e => { const tr = e.target.dataset.go && $(e.target.dataset.go); if (!tr) return; document.querySelectorAll('.hit').forEach(x => x.classList.remove('hit')); tr.classList.add('hit'); tr.scrollIntoView({ block: 'center' }); tr.querySelector('input').focus({ preventScroll: true }); };
-$('books').onchange = e => { if (busy) return drawBooks(); keep(); st.files[+e.target.closest('tr').dataset.i].book = e.target.value; rebuild(); draw(); };
+$('pr').onclick = e => { const i = +(e.target.dataset.p ?? -1); if (busy || i < 0) return; keep(); sev = 'all'; open(st.rest[i]); draw(); };
+$('books').onclick = e => { if (e.target.dataset.rm === undefined || busy) return; keep(); st.files.splice(+e.target.closest('tr').dataset.i, 1); after(); toast('Olib tashlandi. «Qaytarish» bilan tiklash mumkin.'); };
+/** Loyihada kitob qolmasa, keyingisi ochiladi. */
+function after() { rebuild(); if (!st.files.length && st.rest?.length) { const [p, ...r] = st.rest; st = { ...p, rest: r }; } draw(); }
+$('books').onchange = e => {
+  if (busy) return drawBooks(); keep();
+  if (e.target.dataset.k === 'pr') {
+    const [b] = st.files.splice(+e.target.closest('tr').dataset.i, 1), v = e.target.value, to = v === 'new' ? { ...empty({ code: '', line: b.name.replace(/\.[a-z]+$/i, '') }) } : st.rest[+v]; rebuild();
+    open(to); st.files = st.files.filter(x => x.name !== b.name).concat(b); order(); rebuild(); st.rest = st.rest.filter(p => p.files.length); draw(); return;
+  } st.files[+e.target.closest('tr').dataset.i].book = e.target.value; rebuild(); draw(); };
 $('opt').onchange = e => {
   const k = e.target.dataset.k, t = OPT.find(o => o[0] === k)[2], v = Array.isArray(t) ? (e.target.value ? +e.target.value : null) : parse(e.target.value, t);
   if (v === undefined) { toast('Qiymat noto\'g\'ri'); e.target.value = show(st.opt[k]); return; }
@@ -168,7 +196,8 @@ for (const k of ['sup', 'cross']) {
 }
 document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const k = b.dataset.add; keep(); const o = { id: ++seq, src: 'Qo\'lda kiritilgan', manual: true }; st[k].push(k === 'sup' ? sup(o) : crs(o)); drawTable(k); drawResults(); $((k === 'sup' ? 's' : 'x') + seq).querySelector('input').focus(); });
 $('undo').onclick = () => { if (undo.length && !busy) { st = JSON.parse(undo.pop()); draw(); } };
-$('clear').onclick = () => { if (busy) return; keep(); st = empty(); draw(); toast('Tozalandi. «Qaytarish» bilan tiklash mumkin.'); };
+$('wipe').onclick = e => { e.preventDefault(); if (busy) return toast('Fayl hali o\'qilmoqda'); keep(); st = empty(); sev = 'all'; draw(); $('msg').textContent = 'Hammasi tozalandi. Yangi loyiha kitoblarini yuklang.'; toast('Tozalandi. «Qaytarish» bilan tiklash mumkin.'); };
+$('clear').onclick = () => { if (busy) return; keep(); st.files = []; st.sup = []; st.cross = []; if (st.rest?.length) { const [p, ...r] = st.rest; st = { ...p, rest: r }; } else st = empty(); draw(); toast('Tozalandi. «Qaytarish» bilan tiklash mumkin.'); };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(report()); toast('Hisobot nusxalandi'); } catch { toast('Brauzer nusxalashga ruxsat bermadi'); } };
 const FN = 'vl-hisobot.txt', data = () => '\ufeff' + report();
 if (self === top) { $('save').hidden = false; $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data()], { type: 'text/plain' })); a.download = FN; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }; }
@@ -176,6 +205,8 @@ else window.claude?.use?.('downloads').then(d => { if (d) { $('save').hidden = f
 
 function start(saved) {
   try { const s = saved?.st || JSON.parse(localStorage.getItem(KEY)); if (s?.sup && s.files) { st = s; seq = Math.max(seq, ...s.sup.map(r => r.id), ...s.cross.map(r => r.id)); } } catch { /* birinchi ochilish */ }
+  try { if (!st.demo && !st.pr && st.files.length) { const f = st.files, G = split(f); if (G.length > 1) { st = empty(); place(f); } else { st.pr = G[0].pr; st.rest = []; } } } catch { /* eski ko'rinish */ }
+  st.rest ||= [];
   draw();
 }
 window.claude?.hot?.snapshot?.(() => ({ st }));

@@ -1,6 +1,7 @@
 import { GROUND, CROSS, minVL, minR, MAXSPAN, CORONA } from './vl-norms.js';
 import { BOOKS, isCross, wireOf, isAnchor, typeU } from './vl-extract.js';
 import { typeKey } from './vl-sheets.js';
+import { mixed } from './vl-project.js';
 import { books, details, supports, RES } from './vl-books.js';
 
 const f = (v, d = 2) => String(+(+v).toFixed(d)).replace('.', ',');
@@ -26,6 +27,9 @@ export function check(st) {
     const miss = BOOKS.filter(b => !files.some(x => x.book === b));
     if (miss.length) add('info', '', 'Hamma kitob yuklanmagan', 'Yetishmaydi: ' + miss.join(', ') + '. Solishtirish faqat yuklangan kitoblar bo\'yicha.');
   }
+  const mx = mixed(files); if (mx.length) add('warn', '', 'Kitoblarda loyiha belgisi har xil', mx.join('; ') + ". Boshqa loyiha kitobi bo'lsa, «Kitoblar» jadvalida uni ko'chiring.");
+  const twice = [...new Set(files.map(b => b.book))].map(k => files.filter(b => k && b.book === k)).filter(l => l.length > 1);
+  if (twice.length) add('warn', '', 'Bir kitob bir necha fayldan yuklangan', twice.map(l => `${l[0].book}: ${l.map(b => b.name).join(', ')}`).join('; ') + ". Eski va yangi nusxasi bo'lsa, eskisini «Kitoblar» jadvalidan o'chiring, aks holda sonlar qo'shilib ketadi.");
   for (const [k, lab] of FACTS) {
     const v = files.filter(b => !isCross(b)).map(b => [b, fact(b, k)]).filter(x => x[1] != null && x[1] !== '');
     if (v.some(a => v.some(b => !same(k, a[1], b[1])))) add(k === 'circuits' || k === 'okgt' ? 'warn' : 'error', '', `${lab} kitoblarda har xil`, v.map(([b, x]) => `${b.book}: ${typeof x === 'number' ? f(x, 3) : x}`).join('; ') + '.');

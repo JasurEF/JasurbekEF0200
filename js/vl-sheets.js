@@ -277,7 +277,8 @@ export function stamp(cells) {
     const v = near(F.filter(c => X(c) > 1.5 && X(c) < 7 && Math.abs(Y(c)) < .6 && /^\d+(\.\d+)?$/.test(c.t)), X), all = near(F.filter(c => X(c) >= 7 && X(c) < 13 && Math.abs(Y(c)) < .6 && /^\d+$/.test(c.t)), X);
     const code = F.find(c => Y(c) > 5 && Y(c) < 14 && Math.abs(X(c) + 5) < 8 && /^(\S*[-\d.]*)?(ЭВ|ОФ)\S*$/.test(c.t.replace(/\s/g, '')));
     const title = F.filter(c => X(c) > -22 && X(c) < -1.5 && Y(c) < -1.6 && Y(c) > -6.5 && /[А-Яа-я]{3}/.test(c.t) && !/^Формат/i.test(c.t) && c.h > .6 * h).sort((a, b) => b.y - a.y || a.x - b.x).filter((c, i, l) => Math.abs(X(c) - X(l[0])) < 6).map(c => c.t).join(' ');
-    if (v || title) return { no: v ? +v.t : null, of: all ? +all.t : null, code: code?.t || '', title };
+    const ln = F.filter(c => X(c) > -22 && X(c) < -1.5 && Y(c) > -1.6 && Y(c) < 3.6).map(c => { const m = c.t.match(/(?:ВЛ|КЛ|лини\S*)([^"«“”]*)["«“”]+([^"»“”]+)/i); return m && (kv(m[1]) ? kv(m[1]) + ' kV ' : '') + m[2].trim(); }).find(Boolean);
+    if (v || title) return { line: ln || '', no: v ? +v.t : null, of: all ? +all.t : null, code: code?.t || '', title };
   }
   return null;
 }

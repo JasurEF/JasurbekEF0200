@@ -17,13 +17,14 @@
     </div>
     <label id="drop" for="file">
       <input id="file" type="file" accept=".pdf,.dwg,.dxf" multiple>
-      <b>Kitoblarni tanlash</b><span>bir nechtasini birga tashlash mumkin: PDF, DWG, DXF</span>
+      <b>Kitoblarni tanlash</b><button type="button" id="wipe">Tozalash</button><span>bir nechtasini birga tashlash mumkin: PDF, DWG, DXF</span>
     </label>
   </div>
 </header>
 <div class="pe" aria-hidden="true"></div>
 <main class="in">
   <div id="msg" role="status" aria-live="polite"></div>
+  <div id="pr" class="acts" role="group" aria-label="Loyihalar"></div>
   <section id="sum"></section>
   <section>
     <div class="bar"><h2>Topilmalar</h2><div class="acts" id="filter"></div>
@@ -31,8 +32,8 @@
     <ol id="list"></ol>
   </section>
   <section>
-    <div class="bar"><h2>Kitoblar</h2><div class="acts"><button id="undo" disabled>Qaytarish</button><button id="clear">Tozalash</button></div></div>
-    <p class="note">Har bir kitobdan o'qilgan ma'lumot. Kitob turi noto'g'ri aniqlangan bo'lsa, ro'yxatdan tanlang.</p>
+    <div class="bar"><h2>Kitoblar</h2><div class="acts"><button id="undo" disabled>Qaytarish</button><button id="clear">Shu loyihani tozalash</button></div></div>
+    <p class="note">Har bir kitobdan o'qilgan ma'lumot. Kitob turi yoki loyihasi noto'g'ri aniqlangan bo'lsa, ro'yxatdan tanlang.</p>
     <div class="scroll"><table id="books"></table></div>
   </section>
   <section>

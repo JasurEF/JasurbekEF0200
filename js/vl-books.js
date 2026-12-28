@@ -100,7 +100,7 @@ export function books(files, S, U, L, add) {
     if (x.list) {
       const { max, of, dup, gap } = x.num, L = x.list, bad = [];
       if (dup.length) bad.push(`takrorlangan: ${dup.map(n => `${n}-varaq (${L.filter(s => s.no === n).map(s => pg(s.src)).join(', ')})`).join(', ')}`);
-      if (gap.length) bad.push(`yo'q: ${gap.join(', ')}-varaq`);
+      if (gap.length) bad.push(`yo'q: ${gap.reduce((l, v) => { const e = l[l.length - 1]; if (e && e[1] === v - 1) e[1] = v; else l.push([v, v]); return l; }, []).map(([a, b]) => a === b ? a : `${a}–${b}`).join(', ')}-varaq`);
       if (of && of !== max) bad.push(`1-varaqda «Листов ${of}» yozilgan, oxirgi varaq raqami ${max}`);
       if (bad.length) add('warn', '', `${b.book}: shtampdagi varaq raqamlari mos emas`, bad.join('; ') + '.');
       const alien = L.filter(s => s.code && bookOf(s.code) && bookOf(s.code) !== b.book); if (alien.length && b.book) add('warn', '', `${b.book}: shtampda boshqa kitob belgisi`, alien.map(s => `${pg(s.src)}: ${s.code}`).join(', ') + '.');

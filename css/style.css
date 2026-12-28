@@ -66,3 +66,5 @@ header a{color:#fff}
 caption{text-align:left;font-weight:700;font-size:16px;color:var(--ink);padding:18px 0 6px}.calc td{padding:7px 6px;vertical-align:top}.calc td,.calc th{font-variant-numeric:tabular-nums}
 @supports not (color:light-dark(red,red)){:root{--bg:#fff;--ink:#14181d;--mut:#56606b;--line:#d5dade;--head:#0b57a4;--link:#0b57a4;--soft:#f1f3f4;--err:#c01f1f;--warn:#8a5300;--ok:#2d7a1f}}
 ol.sh{list-style:none;margin:.4rem 0 0;padding:0;font-size:.8rem;min-width:16rem}ol.sh li{padding:.15rem 0}ol.sh i{font-style:normal;opacity:.85}summary{cursor:pointer}
+#pr:not(:empty){margin:12px 0;flex-wrap:wrap;align-items:center}#pr [aria-pressed=true]{outline:2px solid currentColor;font-weight:700}#books td>select+small{display:block}
+#wipe{position:relative;z-index:1;background:transparent;color:#fff;border:1px solid #fff;padding:10px 20px;font-weight:700;margin-top:4px;cursor:pointer}#wipe:hover{background:#ffffff22}

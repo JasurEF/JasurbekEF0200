@@ -63,3 +63,12 @@ test('varaqlar shtampdan taniladi, bir necha varaqdagi profil yig\'iladi', () =>
   const t = run([b]).map(x => x.title + ' ' + x.text).join('\n');
   assert.match(t, /shtampdagi varaq raqamlari mos emas.*yo'q: 5-varaq.*Листов 5/); assert.match(t, /profil varag'i o'qilmadi 6-varaq/);
 });
+test('har xil loyiha kitoblari ajratiladi', async () => {
+  const { split, mixed, title } = await import('../js/vl-project.js'), { stamp } = await import('../js/vl-sheets.js');
+  const f = (name, code = '', line = '') => ({ name, book: name.match(/ЭВР|ЭВЛ|ОФ/)?.[0] || '', x: { list: [{ no: 1, src: name + ', 1-bet', code, line }] } });
+  const G = split([f('18-25-ЭВР - Расстановка.pdf', '18-25-ЭВР', 'Т-1,2'), f('ЭВР.pdf', 'ЭВР', 'Л-9'), f('18-25-ЭВЛ.pdf', '', ''), f('ОФ.pdf', 'ОФ', 'Л-9'), f('17-24-ОФ.pdf')]);
+  assert.deepEqual(G.map(g => [title(g.pr), g.files.length]), [['18-25, Т-1,2', 2], ['Л-9', 2], ['17-24', 1]]);
+  assert.equal(split([f('18-25-ЭВР.pdf'), f('chizma.dwg')]).length, 1);
+  assert.match(mixed([f('18-25-ЭВР.pdf', '18-25-ЭВР'), f('18-25-ОФ.pdf', '17-24-ОФ')])[0], /17-24.*loyiha shifri 18-25/);
+  assert.equal(stamp(stampItems('18-25-ЭВР', 2, 'План трассы').map(i => ({ ...i, a: i.r }))).line, '110 kV Т-1,2');
+});
